@@ -6,6 +6,7 @@
     <Project Path="src/TSQR.Identity.Infrastructure/TSQR.Identity.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TSQR.Identity.IntegrationTests/TSQR.Identity.IntegrationTests.csproj" />
     <Project Path="tests/TSQR.Identity.Tests/TSQR.Identity.Tests.csproj" />
   </Folder>
 </Solution>
