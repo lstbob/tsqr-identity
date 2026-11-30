@@ -9,88 +9,13 @@ permissions:
   contents: read
   packages: write
 
-env:
-  SOLUTION: TSQR.Identity.slnx
-  DOCKERFILE: Dockerfile
-
 jobs:
-  build-test:
-    name: ci / build-test
-    runs-on: ubuntu-latest
-    env:
-      TSQR_DEPLOY_INFRA_DIR: ${{ github.workspace }}/.tsqr-deploy/infra
-    steps:
-      - name: Check out service
-        uses: actions/checkout@v4
-
-      - name: Check out TSQR.Common
-        uses: actions/checkout@v4
-        with:
-          repository: lstbob/tsqr-common
-          path: .tsqr-common
-
-      - name: Check out the database init scripts
-        uses: actions/checkout@v4
-        with:
-          repository: lstbob/tsqr-deploy
-          path: .tsqr-deploy
-
-      - name: Link TSQR.Common for project references
-        run: ln -s "$GITHUB_WORKSPACE/.tsqr-common" "$GITHUB_WORKSPACE/../tsqr-common"
-
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "10.0.x"
-
-      - name: Pack TSQR.Common packages locally
-        run: |
-          mkdir -p "$RUNNER_TEMP/tsqr-nupkg"
-          dotnet pack .tsqr-common/src/TSQR.Common/TSQR.Common.csproj \
-            -c Release -o "$RUNNER_TEMP/tsqr-nupkg"
-          dotnet pack .tsqr-common/src/TSQR.Common.WebApi/TSQR.Common.WebApi.csproj \
-            -c Release -o "$RUNNER_TEMP/tsqr-nupkg"
-
-      - name: Create local NuGet config
-        run: |
-          printf '%s\n' \
-            '<?xml version="1.0" encoding="utf-8"?>' \
-            '<configuration>' \
-            '  <packageSources>' \
-            '    <clear />' \
-            '    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />' \
-            "    <add key=\"tsqr-local\" value=\"$RUNNER_TEMP/tsqr-nupkg\" />" \
-            '  </packageSources>' \
-            '</configuration>' > "$RUNNER_TEMP/tsqr-nuget.config"
-
-      - name: Restore
-        run: dotnet restore "$SOLUTION" --configfile "$RUNNER_TEMP/tsqr-nuget.config"
-
-      - name: Build
-        run: dotnet build "$SOLUTION" -c Release --no-restore
-
-      - name: Test
-        run: dotnet test "$SOLUTION" -c Release --no-build --no-restore --filter "Category!=e2e"
-
-      - name: Build Docker image
-        run: |
-          docker build \
-            --file "$DOCKERFILE" \
-            --build-context common="$GITHUB_WORKSPACE/.tsqr-common" \
-            --tag "ghcr.io/${{ github.repository }}:${GITHUB_SHA}" \
-            --tag "ghcr.io/${{ github.repository }}:${{ github.event.repository.default_branch }}" \
-            .
-
-      - name: Log in to GHCR
-        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Push Docker image
-        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-        run: |
-          docker push "ghcr.io/${{ github.repository }}:${GITHUB_SHA}"
-          docker push "ghcr.io/${{ github.repository }}:${{ github.event.repository.default_branch }}"
+  ci:
+    uses: lstbob/tsqr-deploy/.github/workflows/dotnet-ci.yml@main
+    secrets: inherit
+    with:
+      solution: TSQR.Identity.slnx
+      dockerfile: Dockerfile
+      push-image: true
+      e2e: true
+      e2e-project: tests/TSQR.Identity.E2E
