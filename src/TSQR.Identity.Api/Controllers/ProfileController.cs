@@ -134,6 +134,9 @@ public sealed class ProfileController : ControllerBase
     public async Task<ActionResult> GetAvatar(string userId)
     {
         var avatarsDir = Path.Combine(Directory.GetCurrentDirectory(), "avatars");
+        if (!Directory.Exists(avatarsDir))
+            return NotFound();
+
         var filePath = Directory.GetFiles(avatarsDir, $"{userId}.*").FirstOrDefault();
 
         if (filePath is null)
