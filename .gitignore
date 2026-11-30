@@ -416,3 +416,6 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Reqnroll generates these files at build time.
+*.feature.cs
