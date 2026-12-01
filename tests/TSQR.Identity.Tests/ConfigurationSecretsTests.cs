@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace TSQR.Identity.IntegrationTests;
+namespace TSQR.Identity.Tests;
 
 public sealed class ConfigurationSecretsTests
 {
@@ -9,7 +9,11 @@ public sealed class ConfigurationSecretsTests
 
     private static readonly Regex PasswordAssignment = new(@"(?i)\b(password|pwd)\s*=");
 
-    private static string SourceRoot => Path.Combine(RepositoryPaths.Root, "src");
+    private static readonly Lazy<string> RepositoryRootPath = new(FindRepositoryRoot);
+
+    private static string RepositoryRoot => RepositoryRootPath.Value;
+
+    private static string SourceRoot => Path.Combine(RepositoryRoot, "src");
 
     [Fact]
     public void No_appsettings_file_under_src_defines_a_jwt_symmetric_key()
@@ -20,7 +24,7 @@ public sealed class ConfigurationSecretsTests
         var offenders = files
             .SelectMany(file => ConfigurationEntries(file).Select(entry => (file, entry.Path)))
             .Where(item => string.Equals(item.Path, "Jwt:Key", StringComparison.OrdinalIgnoreCase))
-            .Select(item => Path.GetRelativePath(RepositoryPaths.Root, item.file))
+            .Select(item => Path.GetRelativePath(RepositoryRoot, item.file))
             .ToList();
 
         Assert.Empty(offenders);
@@ -36,7 +40,7 @@ public sealed class ConfigurationSecretsTests
             .SelectMany(file => ConfigurationEntries(file).Select(entry => (file, entry.Path, entry.Value)))
             .Where(item => item.Path.StartsWith("ConnectionStrings:", StringComparison.OrdinalIgnoreCase))
             .Where(item => item.Value is not null && PasswordAssignment.IsMatch(item.Value))
-            .Select(item => $"{Path.GetRelativePath(RepositoryPaths.Root, item.file)} ({item.Path})")
+            .Select(item => $"{Path.GetRelativePath(RepositoryRoot, item.file)} ({item.Path})")
             .ToList();
 
         Assert.Empty(offenders);
@@ -50,7 +54,7 @@ public sealed class ConfigurationSecretsTests
 
         var offenders = files
             .Where(file => File.ReadAllText(file).Contains(BurnedIdentityJwtKey, StringComparison.Ordinal))
-            .Select(file => Path.GetRelativePath(RepositoryPaths.Root, file))
+            .Select(file => Path.GetRelativePath(RepositoryRoot, file))
             .ToList();
 
         Assert.Empty(offenders);
@@ -125,4 +129,18 @@ public sealed class ConfigurationSecretsTests
 
     private static string Join(string? prefix, string name) =>
         prefix is null ? name : $"{prefix}:{name}";
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "TSQR.Identity.slnx")))
+                return directory.FullName;
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException(
+            $"TSQR.Identity.slnx was not found above {AppContext.BaseDirectory}.");
+    }
 }
