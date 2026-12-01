@@ -17,8 +17,8 @@
   <ItemGroup>
     <ProjectReference Include="..\TSQR.Identity.Application\TSQR.Identity.Application.csproj" />
     <ProjectReference Include="..\TSQR.Identity.Infrastructure\TSQR.Identity.Infrastructure.csproj" />
-    <ProjectReference Include="..\..\..\tsqr-common\src\TSQR.Common\TSQR.Common.csproj" />
-    <ProjectReference Include="..\..\..\tsqr-common\src\TSQR.Common.WebApi\TSQR.Common.WebApi.csproj" />
+    <PackageReference Include="TSQR.Common" Version="1.4.0" />
+    <PackageReference Include="TSQR.Common.WebApi" Version="1.5.0" />
   </ItemGroup>
 
 </Project>
