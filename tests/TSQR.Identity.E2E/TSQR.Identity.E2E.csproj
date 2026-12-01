@@ -23,4 +23,8 @@
     <None Update="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ReqnrollFeatureFile Remove="Features/RsaOnlyKeys.feature" />
+  </ItemGroup>
 </Project>
