@@ -22,5 +22,7 @@ ENV ASPNETCORE_URLS=http://0.0.0.0:8080
 ENV ASPNETCORE_ENVIRONMENT=Docker
 
 COPY --from=build /app/publish .
+RUN mkdir -p /app/avatars && chown $APP_UID /app/avatars
+USER $APP_UID
 
 ENTRYPOINT ["dotnet", "TSQR.Identity.Api.dll"]
