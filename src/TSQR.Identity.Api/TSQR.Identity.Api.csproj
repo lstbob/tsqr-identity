@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TSQR.Identity.IntegrationTests" />
+    <InternalsVisibleTo Include="TSQR.Identity.E2E" />
   </ItemGroup>
 
   <ItemGroup>
