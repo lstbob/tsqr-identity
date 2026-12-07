@@ -1,7 +1,7 @@
 using System.Text;
 using TSQR.Identity.Api.Controllers;
 
-namespace TSQR.Identity.IntegrationTests;
+namespace TSQR.Identity.Tests;
 
 public sealed class AvatarImageTests
 {
