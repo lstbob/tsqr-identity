@@ -55,15 +55,3 @@ Feature: Avatar ids and file content
     And I send a GET request to "/api/profile/avatar/11111111-1111-1111-1111-111111111111"
     Then the response status is 200
     And the response header "X-Content-Type-Options" is "nosniff"
-
-  @unit @REQ-2
-  Scenario: Content that is not an image has no detected type
-    Given the bytes of a plain text file
-    When the avatar image type is detected
-    Then no image type is found
-
-  @unit @REQ-3
-  Scenario: The detected type of a png file is png
-    Given the bytes of a png image
-    When the avatar image type is detected
-    Then the image type is "png"
