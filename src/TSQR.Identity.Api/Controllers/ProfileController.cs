@@ -95,25 +95,44 @@ public sealed class ProfileController : ControllerBase
         [FromServices] ICurrentUser currentUser,
         CancellationToken ct)
     {
-        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        if (userId is null) return Unauthorized();
+        var claim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(claim, out var userGuid)) return Unauthorized();
+        var userId = userGuid.ToString("D");
 
         if (file is null || file.Length == 0)
             return BadRequest(new ErrorResponse("file", "No file provided."));
 
         var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-        if (ext != ".jpg" && ext != ".jpeg" && ext != ".png" && ext != ".gif" && ext != ".webp")
+        var declared = AvatarImage.FromExtension(ext);
+        if (declared is null)
             return BadRequest(new ErrorResponse("file", "Invalid file type. Accepted: jpg, png, gif, webp."));
+
+        var header = new byte[AvatarImage.HeaderLength];
+        int read;
+        await using (var input = file.OpenReadStream())
+        {
+            read = await input.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, ct);
+        }
+
+        var detected = AvatarImage.Detect(header.AsSpan(0, read));
+        if (detected is null || detected != declared)
+            return BadRequest(new ErrorResponse("file", "File content is not a valid image of the declared type."));
 
         var avatarsDir = Path.Combine(Directory.GetCurrentDirectory(), "avatars");
         Directory.CreateDirectory(avatarsDir);
 
-        var fileName = $"{userId}{ext}";
+        var fileName = $"{userId}{detected.Extension}";
         var filePath = Path.Combine(avatarsDir, fileName);
 
         await using (var stream = new FileStream(filePath, FileMode.Create))
         {
             await file.CopyToAsync(stream, ct);
+        }
+
+        foreach (var other in AvatarImage.StoredExtensions)
+        {
+            if (other == detected.Extension) continue;
+            System.IO.File.Delete(Path.Combine(avatarsDir, $"{userId}{other}"));
         }
 
         var profileResult = UserProfile.Create(
@@ -129,32 +148,28 @@ public sealed class ProfileController : ControllerBase
         return Ok(new { avatarUrl = $"/api/profile/avatar/{userId}" });
     }
 
-    [HttpGet("avatar/{userId}")]
+    [HttpGet("avatar/{userId:guid}")]
     [AllowAnonymous]
-    public async Task<ActionResult> GetAvatar(string userId)
+    public async Task<ActionResult> GetAvatar(Guid userId)
     {
         var avatarsDir = Path.Combine(Directory.GetCurrentDirectory(), "avatars");
-        if (!Directory.Exists(avatarsDir))
-            return NotFound();
 
-        var filePath = Directory.GetFiles(avatarsDir, $"{userId}.*").FirstOrDefault();
-
-        if (filePath is null)
-            return NotFound();
-
-        var ext = Path.GetExtension(filePath).ToLowerInvariant();
-        var contentType = ext switch
+        foreach (var ext in AvatarImage.StoredExtensions)
         {
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".png" => "image/png",
-            ".gif" => "image/gif",
-            ".webp" => "image/webp",
-            _ => "application/octet-stream",
-        };
+            var filePath = Path.Combine(avatarsDir, $"{userId:D}{ext}");
+            if (!System.IO.File.Exists(filePath)) continue;
 
-        var bytes = await System.IO.File.ReadAllBytesAsync(filePath);
-        return File(bytes, contentType);
+            var bytes = await System.IO.File.ReadAllBytesAsync(filePath);
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            return File(bytes, AvatarImage.FromExtension(ext)!.ContentType);
+        }
+
+        return NotFound();
     }
+
+    [HttpGet("avatar/{userId}", Order = 1)]
+    [AllowAnonymous]
+    public ActionResult GetAvatarWithInvalidId(string userId) => NotFound();
 
     private string? GetAccessToken()
     {

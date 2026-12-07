@@ -54,6 +54,13 @@ public sealed class ApiSteps(ScenarioState state)
     [When("I send a DELETE request to {string}")]
     public Task WhenIDelete(string path) => Send(HttpMethod.Delete, path, null);
 
+    [When("I upload the avatar {string} with text content {string}")]
+    public Task WhenIUploadTextAvatar(string fileName, string content) =>
+        Upload(fileName, Encoding.UTF8.GetBytes(content));
+
+    [When("I upload the avatar {string} with a valid {string} image")]
+    public Task WhenIUploadValidAvatar(string fileName, string type) => Upload(fileName, ValidImage(type));
+
     [Then("the response status is {int}")]
     public void ThenTheResponseStatusIs(int status) => Assert.Equal(status, (int)Response.StatusCode);
 
@@ -83,6 +90,34 @@ public sealed class ApiSteps(ScenarioState state)
     [Then("the response header {string} exists")]
     public void ThenTheResponseHeaderExists(string name) =>
         Assert.True(TryGetHeader(name, out _), $"The response has no header \"{name}\".");
+
+    private static byte[] ValidImage(string type) => type switch
+    {
+        "jpeg" => [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0xFF, 0xD9],
+        "png" => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52],
+        "gif" => [.. "GIF89a"u8, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x3B],
+        "webp" => [.. "RIFF"u8, 0x16, 0x00, 0x00, 0x00, .. "WEBP"u8, .. "VP8 "u8, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+        _ => throw new ArgumentException($"Unknown image type \"{type}\".", nameof(type)),
+    };
+
+    private async Task Upload(string fileName, byte[] bytes)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/profile/avatar");
+        if (state.AccessToken is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", state.AccessToken);
+        }
+
+        var part = new ByteArrayContent(bytes);
+        part.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        request.Content = new MultipartFormDataContent { { part, "file", fileName } };
+
+        state.Response?.Dispose();
+        state.Response = await state.Api.SendAsync(request);
+        state.Body = await state.Response.Content.ReadAsStringAsync();
+        state.Json?.Dispose();
+        state.Json = null;
+    }
 
     private HttpResponseMessage Response => state.Response ?? throw new InvalidOperationException("No request was sent.");
 
