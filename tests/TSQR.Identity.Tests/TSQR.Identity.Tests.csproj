@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\src\TSQR.Identity.Domain\TSQR.Identity.Domain.csproj" />
     <ProjectReference Include="..\..\src\TSQR.Identity.Application\TSQR.Identity.Application.csproj" />
     <ProjectReference Include="..\..\src\TSQR.Identity.Infrastructure\TSQR.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\TSQR.Identity.Api\TSQR.Identity.Api.csproj" />
   </ItemGroup>
 
 </Project>
