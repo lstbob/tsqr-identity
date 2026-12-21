@@ -13,12 +13,6 @@ public sealed class Role : Entity<RoleId>, IAggregateRoot
 
     private Role(string id) : base(new RoleId(id)) { }
 
-    private Role(string id, string name, string normalizedName) : this(id)
-    {
-        Name = name;
-        NormalizedName = normalizedName;
-    }
-
     public static Result<Role> Create(string name, IEnumerable<string>? permissions = null)
     {
         var nameResult = ValidateName(name);
@@ -50,7 +44,7 @@ public sealed class Role : Entity<RoleId>, IAggregateRoot
         string normalizedName,
         IEnumerable<string> permissions)
     {
-        var role = new Role(id, name, normalizedName);
+        var role = new Role(id) { Name = name, NormalizedName = normalizedName };
         role._permissions.UnionWith(permissions);
         return role;
     }
