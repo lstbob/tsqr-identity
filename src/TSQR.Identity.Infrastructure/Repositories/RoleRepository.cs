@@ -34,7 +34,7 @@ public sealed class RoleRepository(ISqlUnitOfWork uow) : IRoleRepository
     {
         await uow.Connection.ExecuteAsync(
             "INSERT INTO roles (Id, Name, NormalizedName) VALUES (@Id, @Name, @NormalizedName)",
-            role,
+            new { Id = role.Id.Value, role.Name, role.NormalizedName },
             ct);
 
         if (role.Permissions.Count == 0)
@@ -46,7 +46,7 @@ public sealed class RoleRepository(ISqlUnitOfWork uow) : IRoleRepository
               ON CONFLICT (RoleId, Permission) DO NOTHING",
             role.Permissions.Select(permission => new
             {
-                RoleId = role.Id,
+                RoleId = role.Id.Value,
                 Permission = permission,
             }),
             ct);
@@ -63,7 +63,7 @@ public sealed class RoleRepository(ISqlUnitOfWork uow) : IRoleRepository
             @"SELECT RoleId, Permission
               FROM roles_permissions
               WHERE RoleId = ANY(@RoleIds)",
-            new { RoleIds = roles.Select(role => role.Id).ToArray() },
+            new { RoleIds = roles.Select(role => role.Id.Value).ToArray() },
             ct);
 
         var byRole = rows
@@ -72,7 +72,7 @@ public sealed class RoleRepository(ISqlUnitOfWork uow) : IRoleRepository
 
         foreach (var role in roles)
         {
-            if (!byRole.TryGetValue(role.Id, out var permissions))
+            if (!byRole.TryGetValue(role.Id.Value, out var permissions))
                 continue;
 
             foreach (var permission in permissions)

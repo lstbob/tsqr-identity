@@ -22,6 +22,6 @@ public class GetCurrentUserQueryHandler(IUserAdminRepository users, IRoleReposit
 
         var userRoles = await roles.GetUserRolesAsync(command.UserId, ct);
 
-        return new CurrentUserResult(user.Id, user.FirstName, user.LastName, userRoles, user.CreatedAt);
+        return new CurrentUserResult(user.Id.Value, user.FirstName, user.LastName, userRoles, user.CreatedAt);
     }
 }

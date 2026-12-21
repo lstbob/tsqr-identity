@@ -12,7 +12,7 @@ public class GetUsersQueryHandler(IUserAdminRepository users)
     public async Task<Result<List<UserListItem>>> ExecuteAsync(GetUsersQuery command, CancellationToken ct = default)
     {
         var all = await users.GetAllAsync(ct);
-        var items = all.Select(u => new UserListItem(u.Id, u.FirstName, u.LastName, u.CreatedAt)).ToList();
+        var items = all.Select(u => new UserListItem(u.Id.Value, u.FirstName, u.LastName, u.CreatedAt)).ToList();
         return items;
     }
 }

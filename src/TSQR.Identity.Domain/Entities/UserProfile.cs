@@ -2,11 +2,10 @@ using TSQR.Common.Extensions;
 
 namespace TSQR.Identity.Domain.Entities;
 
-public sealed class UserProfile : IAggregateRoot
+public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
 {
     public static readonly TimeSpan MaxLockoutDuration = TimeSpan.FromDays(365);
 
-    public string Id { get; private set; } = string.Empty;
     public string? FirstName { get; private set; }
     public string? LastName { get; private set; }
     public string? AvatarUrl { get; private set; }
@@ -20,6 +19,8 @@ public sealed class UserProfile : IAggregateRoot
     public string? UpdatedBy { get; private set; }
     public DateTime? DeletedAt { get; private set; }
     public string? DeletedBy { get; private set; }
+
+    private UserProfile(string id) : base(new UserProfileId(id)) { }
 
     public static Result<UserProfile> Create(
         string id,
@@ -68,9 +69,8 @@ public sealed class UserProfile : IAggregateRoot
 
         var now = DateTime.UtcNow;
 
-        return new UserProfile
+        return new UserProfile(id)
         {
-            Id = id,
             FirstName = firstName,
             LastName = lastName,
             AvatarUrl = avatarUrl,
@@ -84,6 +84,37 @@ public sealed class UserProfile : IAggregateRoot
             UpdatedBy = updatedBy ?? createdBy,
         };
     }
+
+    public static UserProfile Rehydrate(
+        string id,
+        string? firstName,
+        string? lastName,
+        string? avatarUrl,
+        string? bio,
+        DateTime createdAt,
+        DateTime updatedAt,
+        DateTime? lockoutEnd,
+        string? lockedBy,
+        string? lockReason,
+        string? createdBy,
+        string? updatedBy,
+        DateTime? deletedAt,
+        string? deletedBy) => new(id)
+        {
+            FirstName = firstName,
+            LastName = lastName,
+            AvatarUrl = avatarUrl,
+            Bio = bio,
+            CreatedAt = createdAt,
+            UpdatedAt = updatedAt,
+            LockoutEnd = lockoutEnd,
+            LockedBy = lockedBy,
+            LockReason = lockReason,
+            CreatedBy = createdBy,
+            UpdatedBy = updatedBy,
+            DeletedAt = deletedAt,
+            DeletedBy = deletedBy,
+        };
 
     public Result UpdateProfile(
         string? firstName = null,

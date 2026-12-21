@@ -12,10 +12,11 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
 
     public async Task<UserProfile?> GetByIdAsync(string userId, CancellationToken ct = default)
     {
-        return await uow.Connection.QuerySingleOrDefaultAsync<UserProfile>(
+        var row = await uow.Connection.QuerySingleOrDefaultAsync<ProfileRow>(
             $"SELECT {ProfileColumns} FROM user_profiles WHERE Id = @Id::uuid AND DeletedAt IS NULL",
             new { Id = userId },
             ct);
+        return row?.ToEntity();
     }
 
     public async Task<bool> ExistsAsync(string userId, CancellationToken ct = default)
@@ -37,7 +38,21 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
                   (@Id::uuid, @FirstName, @LastName, @AvatarUrl, @Bio, @CreatedAt, @UpdatedAt, @LockoutEnd,
                    @CreatedBy, @UpdatedBy, @LockedBy, @LockReason)
               ON CONFLICT (Id) DO NOTHING",
-            profile,
+            new
+            {
+                Id = profile.Id.Value,
+                profile.FirstName,
+                profile.LastName,
+                profile.AvatarUrl,
+                profile.Bio,
+                profile.CreatedAt,
+                profile.UpdatedAt,
+                profile.LockoutEnd,
+                profile.CreatedBy,
+                profile.UpdatedBy,
+                profile.LockedBy,
+                profile.LockReason,
+            },
             ct);
     }
 
@@ -62,7 +77,21 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
                   LockedBy = COALESCE(EXCLUDED.LockedBy, user_profiles.LockedBy),
                   LockReason = COALESCE(EXCLUDED.LockReason, user_profiles.LockReason)
               WHERE user_profiles.DeletedAt IS NULL",
-            profile,
+            new
+            {
+                Id = profile.Id.Value,
+                profile.FirstName,
+                profile.LastName,
+                profile.AvatarUrl,
+                profile.Bio,
+                profile.CreatedAt,
+                profile.UpdatedAt,
+                profile.LockoutEnd,
+                profile.CreatedBy,
+                profile.UpdatedBy,
+                profile.LockedBy,
+                profile.LockReason,
+            },
             ct);
     }
 
@@ -73,7 +102,42 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
               AvatarUrl = @AvatarUrl, Bio = @Bio, UpdatedAt = @UpdatedAt, LockoutEnd = @LockoutEnd,
               UpdatedBy = @UpdatedBy, LockedBy = @LockedBy, LockReason = @LockReason
               WHERE Id = @Id::uuid AND DeletedAt IS NULL",
-            profile,
+            new
+            {
+                Id = profile.Id.Value,
+                profile.FirstName,
+                profile.LastName,
+                profile.AvatarUrl,
+                profile.Bio,
+                profile.CreatedAt,
+                profile.UpdatedAt,
+                profile.LockoutEnd,
+                profile.CreatedBy,
+                profile.UpdatedBy,
+                profile.LockedBy,
+                profile.LockReason,
+            },
             ct);
+    }
+
+    private sealed record ProfileRow(
+        string Id,
+        string? FirstName,
+        string? LastName,
+        string? AvatarUrl,
+        string? Bio,
+        DateTime CreatedAt,
+        DateTime UpdatedAt,
+        DateTime? LockoutEnd,
+        string? CreatedBy,
+        string? UpdatedBy,
+        string? LockedBy,
+        string? LockReason,
+        DateTime? DeletedAt,
+        string? DeletedBy)
+    {
+        public UserProfile ToEntity() => UserProfile.Rehydrate(
+            Id, FirstName, LastName, AvatarUrl, Bio, CreatedAt, UpdatedAt, LockoutEnd,
+            LockedBy, LockReason, CreatedBy, UpdatedBy, DeletedAt, DeletedBy);
     }
 }

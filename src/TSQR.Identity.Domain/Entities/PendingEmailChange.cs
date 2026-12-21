@@ -6,9 +6,8 @@ namespace TSQR.Identity.Domain.Entities;
 /// A pending request to move a user's login email to a new address. The raw
 /// confirmation token is never stored; only its SHA-256 hash is persisted.
 /// </summary>
-public sealed class PendingEmailChange
+public sealed class PendingEmailChange : Entity<string>, IAggregateRoot
 {
-    public string Id { get; private set; } = string.Empty;
     public string UserId { get; private set; } = string.Empty;
     public string NewEmail { get; private set; } = string.Empty;
     public string TokenHash { get; private set; } = string.Empty;
@@ -16,7 +15,7 @@ public sealed class PendingEmailChange
     public DateTime CreatedAt { get; private set; }
     public bool IsConfirmed { get; private set; }
 
-    private PendingEmailChange() { }
+    private PendingEmailChange(string id) : base(id) { }
 
     public static PendingEmailChange Create(
         string userId,
@@ -35,9 +34,8 @@ public sealed class PendingEmailChange
         if (expiresAt <= now)
             throw new ArgumentException("Expiry must be in the future.", nameof(expiresAt));
 
-        return new PendingEmailChange
+        return new PendingEmailChange(Guid.NewGuid().ToString("N"))
         {
-            Id = Guid.NewGuid().ToString("N"),
             UserId = userId,
             NewEmail = normalizedEmail,
             TokenHash = tokenHash,
@@ -54,9 +52,8 @@ public sealed class PendingEmailChange
         string tokenHash,
         DateTime expiresAt,
         DateTime createdAt,
-        bool isConfirmed) => new()
+        bool isConfirmed) => new(id)
         {
-            Id = id,
             UserId = userId,
             NewEmail = newEmail,
             TokenHash = tokenHash,

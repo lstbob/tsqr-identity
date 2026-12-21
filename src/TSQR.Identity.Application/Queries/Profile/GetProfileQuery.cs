@@ -26,7 +26,7 @@ public class GetProfileQueryHandler(IProfileRepository profiles, IRoleRepository
                 command.UserId, null, null, null, null, userRoles, DateTime.UtcNow);
 
         return new ProfileResult(
-            profile.Id, profile.FirstName, profile.LastName,
+            profile.Id.Value, profile.FirstName, profile.LastName,
             profile.AvatarUrl, profile.Bio, userRoles, profile.CreatedAt);
     }
 }
