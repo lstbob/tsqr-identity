@@ -24,7 +24,7 @@ public class UpdateProfileCommandTests
         Assert.Equal(1, uow.SaveCalls);
 
         var profile = Assert.IsType<UserProfile>(profiles.Upserted);
-        Assert.Equal("user-1", profile.Id);
+        Assert.Equal("user-1", profile.Id.ToString());
         Assert.Equal("Ada", profile.FirstName);
         Assert.Equal("Lovelace", profile.LastName);
         Assert.Equal("Mathematician", profile.Bio);

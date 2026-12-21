@@ -230,6 +230,25 @@ public class EmailChangeTests
         Assert.NotEqual(hash, EmailChangeToken.Hash(EmailChangeToken.Generate()));
     }
 
+    [Fact]
+    public void Rehydrate_RestoresAllFieldsIncludingExpiredEntryWithoutValidating()
+    {
+        var created = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var expires = created.AddHours(1);
+
+        var pending = PendingEmailChange.Rehydrate(
+            "pending-1", "user-1", "not-an-email", "hash", expires, created, true);
+
+        Assert.Equal("pending-1", pending.Id);
+        Assert.Equal("user-1", pending.UserId);
+        Assert.Equal("not-an-email", pending.NewEmail);
+        Assert.Equal("hash", pending.TokenHash);
+        Assert.Equal(expires, pending.ExpiresAt);
+        Assert.Equal(created, pending.CreatedAt);
+        Assert.True(pending.IsConfirmed);
+        Assert.True(pending.IsExpired(DateTime.UtcNow));
+    }
+
     private static PendingEmailChange AddPending(
         FakePendingEmailChangeRepository repo,
         string token,

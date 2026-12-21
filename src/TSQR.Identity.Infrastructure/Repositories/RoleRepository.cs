@@ -8,33 +8,30 @@ public sealed class RoleRepository(ISqlUnitOfWork uow) : IRoleRepository
 {
     public async Task<List<Role>> GetAllAsync(CancellationToken ct = default)
     {
-        var rows = await uow.Connection.QueryAsync<Role>(
+        var rows = await uow.Connection.QueryAsync<RoleRow>(
             "SELECT Id, Name, NormalizedName FROM roles ORDER BY Name",
             ct: ct);
-        var roles = rows.ToList();
-        await LoadPermissionsAsync(roles, ct);
-        return roles;
+        return await ToRolesAsync(rows.ToList(), ct);
     }
 
     public async Task<Role?> GetByNameAsync(string name, CancellationToken ct = default)
     {
-        var role = await uow.Connection.QuerySingleOrDefaultAsync<Role>(
+        var row = await uow.Connection.QuerySingleOrDefaultAsync<RoleRow>(
             "SELECT Id, Name, NormalizedName FROM roles WHERE NormalizedName = @Name",
             new { Name = name.ToUpperInvariant() },
             ct);
 
-        if (role is null)
+        if (row is null)
             return null;
 
-        await LoadPermissionsAsync([role], ct);
-        return role;
+        return (await ToRolesAsync([row], ct))[0];
     }
 
     public async Task CreateAsync(Role role, CancellationToken ct = default)
     {
         await uow.Connection.ExecuteAsync(
             "INSERT INTO roles (Id, Name, NormalizedName) VALUES (@Id, @Name, @NormalizedName)",
-            role,
+            new { Id = role.Id.Value, role.Name, role.NormalizedName },
             ct);
 
         if (role.Permissions.Count == 0)
@@ -46,39 +43,40 @@ public sealed class RoleRepository(ISqlUnitOfWork uow) : IRoleRepository
               ON CONFLICT (RoleId, Permission) DO NOTHING",
             role.Permissions.Select(permission => new
             {
-                RoleId = role.Id,
+                RoleId = role.Id.Value,
                 Permission = permission,
             }),
             ct);
     }
 
-    private async Task LoadPermissionsAsync(
-        IReadOnlyCollection<Role> roles,
+    private async Task<List<Role>> ToRolesAsync(
+        IReadOnlyCollection<RoleRow> rows,
         CancellationToken ct)
     {
-        if (roles.Count == 0)
-            return;
+        if (rows.Count == 0)
+            return [];
 
-        var rows = await uow.Connection.QueryAsync<RolePermissionRow>(
+        var permissionRows = await uow.Connection.QueryAsync<RolePermissionRow>(
             @"SELECT RoleId, Permission
               FROM roles_permissions
               WHERE RoleId = ANY(@RoleIds)",
-            new { RoleIds = roles.Select(role => role.Id).ToArray() },
+            new { RoleIds = rows.Select(row => row.Id).ToArray() },
             ct);
 
-        var byRole = rows
+        var byRole = permissionRows
             .GroupBy(row => row.RoleId)
-            .ToDictionary(group => group.Key, group => group.Select(row => row.Permission));
+            .ToDictionary(group => group.Key, group => group.Select(row => row.Permission).ToList());
 
-        foreach (var role in roles)
-        {
-            if (!byRole.TryGetValue(role.Id, out var permissions))
-                continue;
-
-            foreach (var permission in permissions)
-                role.AddPermission(permission);
-        }
+        return rows
+            .Select(row => Role.Rehydrate(
+                row.Id,
+                row.Name,
+                row.NormalizedName,
+                byRole.TryGetValue(row.Id, out var permissions) ? permissions : []))
+            .ToList();
     }
+
+    private sealed record RoleRow(string Id, string Name, string NormalizedName);
 
     private sealed record RolePermissionRow(string RoleId, string Permission);
 

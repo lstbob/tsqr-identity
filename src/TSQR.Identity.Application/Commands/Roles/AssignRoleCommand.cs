@@ -21,7 +21,7 @@ public class AssignRoleCommandHandler(
         if (role is null)
             return new NotFoundError(nameof(command.RoleName), "Role not found.");
 
-        await roles.AssignRoleAsync(command.UserId, role.Id, actorId, ct);
+        await roles.AssignRoleAsync(command.UserId, role.Id.Value, actorId, ct);
         await uow.SaveChangesAsync(ct);
         return Result.Success();
     }

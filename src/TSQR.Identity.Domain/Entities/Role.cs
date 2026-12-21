@@ -2,15 +2,16 @@ using TSQR.Common.Extensions;
 
 namespace TSQR.Identity.Domain.Entities;
 
-public sealed class Role : IAggregateRoot
+public sealed class Role : Entity<RoleId>, IAggregateRoot
 {
     private readonly HashSet<string> _permissions = new(StringComparer.OrdinalIgnoreCase);
 
-    public string Id { get; private set; } = string.Empty;
     public string Name { get; private set; } = string.Empty;
     public string NormalizedName { get; private set; } = string.Empty;
 
     public IReadOnlyCollection<string> Permissions => _permissions;
+
+    private Role(string id) : base(new RoleId(id)) { }
 
     public static Result<Role> Create(string name, IEnumerable<string>? permissions = null)
     {
@@ -18,9 +19,8 @@ public sealed class Role : IAggregateRoot
         if (nameResult.IsFailure)
             return nameResult.Error;
 
-        var role = new Role
+        var role = new Role(Guid.NewGuid().ToString())
         {
-            Id = Guid.NewGuid().ToString(),
             Name = nameResult.Value,
             NormalizedName = nameResult.Value.ToUpperInvariant(),
         };
@@ -35,6 +35,17 @@ public sealed class Role : IAggregateRoot
             }
         }
 
+        return role;
+    }
+
+    public static Role Rehydrate(
+        string id,
+        string name,
+        string normalizedName,
+        IEnumerable<string> permissions)
+    {
+        var role = new Role(id) { Name = name, NormalizedName = normalizedName };
+        role._permissions.UnionWith(permissions);
         return role;
     }
 

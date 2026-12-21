@@ -13,6 +13,6 @@ public class GetUserQueryHandler(IUserAdminRepository users)
         if (user is null)
             return new NotFoundError(nameof(command.UserId), "User not found.");
 
-        return new UserListItem(user.Id, user.FirstName, user.LastName, user.CreatedAt);
+        return new UserListItem(user.Id.Value, user.FirstName, user.LastName, user.CreatedAt);
     }
 }
