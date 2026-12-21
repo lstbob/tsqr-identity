@@ -12,6 +12,6 @@ public class GetRolesQueryHandler(IRoleRepository roles)
     public async Task<Result<List<RoleListItem>>> ExecuteAsync(GetRolesQuery command, CancellationToken ct = default)
     {
         var all = await roles.GetAllAsync(ct);
-        return all.Select(r => new RoleListItem(r.Id, r.Name, r.Permissions.ToList())).ToList();
+        return all.Select(r => new RoleListItem(r.Id.Value, r.Name, r.Permissions.ToList())).ToList();
     }
 }
