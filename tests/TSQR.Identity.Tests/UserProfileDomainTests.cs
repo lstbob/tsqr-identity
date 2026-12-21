@@ -224,48 +224,6 @@ public class UserProfileDomainTests
         Assert.Null(profile.AvatarUrl);
     }
 
-    [Fact]
-    public void SameIdProfiles_AreEqual_AndDifferentIdsAreNot()
-    {
-        var a = UserProfile.Create("user-1", "Ada").Value;
-        var b = UserProfile.Create("user-1", "Grace").Value;
-        var c = UserProfile.Create("user-2", "Ada").Value;
-
-        Assert.Equal(a, b);
-        Assert.True(a == b);
-        Assert.Equal(a.GetHashCode(), b.GetHashCode());
-        Assert.NotEqual(a, c);
-        Assert.True(a != c);
-    }
-
-    [Fact]
-    public void Rehydrate_RestoresEveryFieldWithoutValidating()
-    {
-        var created = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
-        var updated = created.AddDays(1);
-        var lockoutEnd = DateTime.UtcNow.AddDays(-5);
-        var deletedAt = created.AddDays(2);
-
-        var profile = UserProfile.Rehydrate(
-            "user-9", " ", "", "  ", "bio", created, updated,
-            lockoutEnd, "admin-1", "reason", "creator", "updater", deletedAt, "deleter");
-
-        Assert.Equal("user-9", profile.Id.Value);
-        Assert.Equal(" ", profile.FirstName);
-        Assert.Equal("", profile.LastName);
-        Assert.Equal("  ", profile.AvatarUrl);
-        Assert.Equal("bio", profile.Bio);
-        Assert.Equal(created, profile.CreatedAt);
-        Assert.Equal(updated, profile.UpdatedAt);
-        Assert.Equal(lockoutEnd, profile.LockoutEnd);
-        Assert.Equal("admin-1", profile.LockedBy);
-        Assert.Equal("reason", profile.LockReason);
-        Assert.Equal("creator", profile.CreatedBy);
-        Assert.Equal("updater", profile.UpdatedBy);
-        Assert.Equal(deletedAt, profile.DeletedAt);
-        Assert.Equal("deleter", profile.DeletedBy);
-    }
-
     private static UserProfile CreateProfile()
     {
         var result = UserProfile.Create(

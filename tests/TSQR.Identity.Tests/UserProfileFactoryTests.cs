@@ -21,7 +21,7 @@ public class UserProfileFactoryTests
 
         Assert.True(result.IsSuccess);
         var profile = result.Value;
-        Assert.Equal("user-1", profile.Id.Value);
+        Assert.Equal("user-1", profile.Id.ToString());
         Assert.Equal("Ada", profile.FirstName);
         Assert.Equal("Lovelace", profile.LastName);
         Assert.Equal("avatar.png", profile.AvatarUrl);
