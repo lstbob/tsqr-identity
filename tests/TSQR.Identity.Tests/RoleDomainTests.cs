@@ -126,6 +126,33 @@ public class RoleDomainTests
         Assert.Equal("ADMIN", role.NormalizedName);
     }
 
+    [Fact]
+    public void SameIdRoles_AreEqual_AndDifferentIdsAreNot()
+    {
+        var a = Role.Rehydrate("role-1", "Admin", "ADMIN", []);
+        var b = Role.Rehydrate("role-1", "Other", "OTHER", []);
+        var c = Role.Rehydrate("role-2", "Admin", "ADMIN", []);
+
+        Assert.Equal(a, b);
+        Assert.True(a == b);
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        Assert.NotEqual(a, c);
+        Assert.True(a != c);
+    }
+
+    [Fact]
+    public void Rehydrate_RestoresIdNamePermissionsWithoutValidating()
+    {
+        var role = Role.Rehydrate("role-1", " ", "", ["users.lock", " "]);
+
+        Assert.Equal("role-1", role.Id.Value);
+        Assert.Equal(" ", role.Name);
+        Assert.Equal("", role.NormalizedName);
+        Assert.Equal(2, role.Permissions.Count);
+        Assert.Contains("users.lock", role.Permissions);
+        Assert.Contains(" ", role.Permissions);
+    }
+
     private static Role CreateRole()
     {
         var result = Role.Create("Admin");
