@@ -83,10 +83,47 @@ public class RepositorySchemaTests
             CancellationToken ct = default)
         {
             LastSql = sql;
-            if (typeof(T) == typeof(Role))
-                return Task.FromResult(new[] { Role.Create("Admin").Value }.Cast<T>());
+            if (sql.Contains("FROM roles ", StringComparison.OrdinalIgnoreCase)
+                && !sql.Contains("roles_permissions", StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult<IEnumerable<T>>([BuildRoleRow<T>()]);
 
             return Task.FromResult(Enumerable.Empty<T>());
+        }
+
+        private static T BuildRoleRow<T>()
+        {
+            var constructor = typeof(T)
+                .GetConstructors(System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.NonPublic)
+                .OrderByDescending(c => c.GetParameters().Length)
+                .First();
+            var values = constructor.GetParameters()
+                .Select(parameter => parameter.Name switch
+                {
+                    "Id" => "role-1",
+                    "Name" => "Admin",
+                    "NormalizedName" => "ADMIN",
+                    _ => parameter.ParameterType == typeof(string)
+                        ? (object)string.Empty
+                        : Activator.CreateInstance(parameter.ParameterType)!,
+                })
+                .ToArray();
+            var instance = (T)constructor.Invoke(values);
+            foreach (var property in typeof(T).GetProperties().Where(p => p.SetMethod is not null))
+            {
+                var value = property.Name switch
+                {
+                    "Id" => "role-1",
+                    "Name" => "Admin",
+                    "NormalizedName" => "ADMIN",
+                    _ => null,
+                };
+                if (value is not null && property.PropertyType == typeof(string))
+                    property.SetValue(instance, value);
+            }
+
+            return instance;
         }
 
         public Task<T?> QuerySingleOrDefaultAsync<T>(
