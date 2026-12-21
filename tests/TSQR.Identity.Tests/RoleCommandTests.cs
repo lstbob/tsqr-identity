@@ -23,7 +23,7 @@ public class RoleCommandTests
         var role = Assert.IsType<Role>(roles.Created);
         Assert.Equal("Admin", role.Name);
         Assert.Equal("ADMIN", role.NormalizedName);
-        Assert.False(string.IsNullOrWhiteSpace(role.Id));
+        Assert.False(string.IsNullOrWhiteSpace(role.Id.Value));
     }
 
     [Fact]
