@@ -41,23 +41,30 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
 
         if (firstName is not null)
         {
-            var firstNameResult = firstName.Validate(nameof(FirstName));
+            var firstNameResult = ValueObjects.PersonName.Create(firstName, nameof(FirstName));
             if (firstNameResult.IsFailure)
                 return firstNameResult.Error;
         }
 
         if (lastName is not null)
         {
-            var lastNameResult = lastName.Validate(nameof(LastName));
+            var lastNameResult = ValueObjects.PersonName.Create(lastName, nameof(LastName));
             if (lastNameResult.IsFailure)
                 return lastNameResult.Error;
         }
 
         if (avatarUrl is not null)
         {
-            var avatarResult = avatarUrl.Validate(nameof(AvatarUrl));
+            var avatarResult = ValueObjects.AvatarUrl.Create(avatarUrl, nameof(AvatarUrl));
             if (avatarResult.IsFailure)
                 return avatarResult.Error;
+        }
+
+        if (bio is not null)
+        {
+            var bioResult = ValueObjects.Bio.Create(bio, nameof(Bio));
+            if (bioResult.IsFailure)
+                return bioResult.Error;
         }
 
         if (lockoutEnd is not null)
@@ -124,7 +131,7 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
     {
         if (firstName is not null)
         {
-            var firstNameResult = firstName.Validate(nameof(FirstName));
+            var firstNameResult = ValueObjects.PersonName.Create(firstName, nameof(FirstName));
             if (firstNameResult.IsFailure)
                 return firstNameResult.Error;
 
@@ -133,7 +140,7 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
 
         if (lastName is not null)
         {
-            var lastNameResult = lastName.Validate(nameof(LastName));
+            var lastNameResult = ValueObjects.PersonName.Create(lastName, nameof(LastName));
             if (lastNameResult.IsFailure)
                 return lastNameResult.Error;
 
@@ -141,7 +148,13 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
         }
 
         if (bio is not null)
+        {
+            var bioResult = ValueObjects.Bio.Create(bio, nameof(Bio));
+            if (bioResult.IsFailure)
+                return bioResult.Error;
+
             Bio = bio;
+        }
 
         if (updatedBy is not null)
         {
@@ -158,7 +171,7 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
 
     public Result SetAvatar(string avatarUrl, string? updatedBy = null)
     {
-        var avatarResult = avatarUrl.Validate(nameof(AvatarUrl));
+        var avatarResult = ValueObjects.AvatarUrl.Create(avatarUrl, nameof(AvatarUrl));
         if (avatarResult.IsFailure)
             return avatarResult.Error;
 

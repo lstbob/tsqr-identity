@@ -22,8 +22,11 @@ public class ChangeEmailCommandHandler(
         if (string.IsNullOrWhiteSpace(command.AccessToken))
             return new ValidationError("AccessToken", "Authentication is required.");
 
-        if (!EmailAddress.TryNormalize(command.NewEmail, out var newEmail))
-            return new ValidationError("NewEmail", "A valid email address is required.");
+        var emailResult = Email.Create(command.NewEmail, "NewEmail");
+        if (emailResult.IsFailure)
+            return emailResult.Error;
+
+        var newEmail = emailResult.Value.Value;
 
         if (string.IsNullOrWhiteSpace(command.Token))
             return InvalidToken();
@@ -53,7 +56,10 @@ public class ChangeEmailCommandHandler(
         if (update.IsFailure)
             return update;
 
-        pending.Confirm();
+        var confirmResult = pending.Confirm();
+        if (confirmResult.IsFailure)
+            return confirmResult;
+
         await pendingChanges.UpdateAsync(pending, ct);
         await uow.SaveChangesAsync(ct);
 

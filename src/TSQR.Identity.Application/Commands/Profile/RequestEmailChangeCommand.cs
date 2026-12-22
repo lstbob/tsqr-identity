@@ -18,17 +18,23 @@ public class RequestEmailChangeCommandHandler(
         if (string.IsNullOrWhiteSpace(command.UserId))
             return new ValidationError("UserId", "A user id is required.");
 
-        if (!EmailAddress.TryNormalize(command.NewEmail, out var newEmail))
-            return new ValidationError("NewEmail", "A valid email address is required.");
+        var emailResult = Email.Create(command.NewEmail, "NewEmail");
+        if (emailResult.IsFailure)
+            return emailResult.Error;
 
         var now = DateTime.UtcNow;
         var token = EmailChangeToken.Generate();
-        var pending = PendingEmailChange.Create(
+        var pendingResult = PendingEmailChange.Create(
             command.UserId,
-            newEmail,
+            emailResult.Value.Value,
             EmailChangeToken.Hash(token),
             now.Add(TokenLifetime),
             now);
+
+        if (pendingResult.IsFailure)
+            return pendingResult.Error;
+
+        var pending = pendingResult.Value;
 
         // The profile row owns the foreign key used by pending_email_changes.
         // A user may reach this endpoint before ever saving profile details.

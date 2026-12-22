@@ -1,5 +1,3 @@
-using System.Net.Mail;
-
 namespace TSQR.Identity.Domain.Entities;
 
 /// <summary>
@@ -17,7 +15,7 @@ public sealed class PendingEmailChange : Entity<string>, IAggregateRoot
 
     private PendingEmailChange(string id) : base(id) { }
 
-    public static PendingEmailChange Create(
+    public static Result<PendingEmailChange> Create(
         string userId,
         string newEmail,
         string tokenHash,
@@ -25,19 +23,22 @@ public sealed class PendingEmailChange : Entity<string>, IAggregateRoot
         DateTime? createdAt = null)
     {
         if (string.IsNullOrWhiteSpace(userId))
-            throw new ArgumentException("User id must be provided.", nameof(userId));
+            return new ValidationError(nameof(UserId), "User id must be provided.");
         if (string.IsNullOrWhiteSpace(tokenHash))
-            throw new ArgumentException("Token hash must be provided.", nameof(tokenHash));
+            return new ValidationError(nameof(TokenHash), "Token hash must be provided.");
 
-        var normalizedEmail = NormalizeEmail(newEmail);
+        var emailResult = Email.Create(newEmail, nameof(NewEmail));
+        if (emailResult.IsFailure)
+            return emailResult.Error;
+
         var now = createdAt ?? DateTime.UtcNow;
         if (expiresAt <= now)
-            throw new ArgumentException("Expiry must be in the future.", nameof(expiresAt));
+            return new ValidationError(nameof(ExpiresAt), "Expiry must be in the future.");
 
         return new PendingEmailChange(Guid.NewGuid().ToString("N"))
         {
             UserId = userId,
-            NewEmail = normalizedEmail,
+            NewEmail = emailResult.Value.Value,
             TokenHash = tokenHash,
             ExpiresAt = expiresAt,
             CreatedAt = now,
@@ -66,20 +67,12 @@ public sealed class PendingEmailChange : Entity<string>, IAggregateRoot
 
     public bool IsActive(DateTime utcNow) => !IsConfirmed && !IsExpired(utcNow);
 
-    public void Confirm()
+    public Result Confirm()
     {
         if (IsConfirmed)
-            throw new InvalidOperationException("The email change has already been confirmed.");
+            return new DomainError(nameof(IsConfirmed), "The email change has already been confirmed.");
 
         IsConfirmed = true;
-    }
-
-    public static string NormalizeEmail(string? email)
-    {
-        var trimmed = email?.Trim() ?? string.Empty;
-        if (trimmed.Length == 0 || trimmed.Length > 200 || !MailAddress.TryCreate(trimmed, out _))
-            throw new ArgumentException("A valid email address is required.", nameof(email));
-
-        return trimmed.ToLowerInvariant();
+        return Result.Success();
     }
 }
