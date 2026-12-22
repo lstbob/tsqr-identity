@@ -44,7 +44,7 @@ public class EmailChangeTests
             "user-1",
             "old@example.com",
             EmailChangeToken.Hash("old-token"),
-            DateTime.UtcNow.AddHours(2));
+            DateTime.UtcNow.AddHours(2)).Value;
         pendingRepo.Items.Add(old);
 
         var handler = new RequestEmailChangeCommandHandler(
@@ -204,7 +204,7 @@ public class EmailChangeTests
         var token = EmailChangeToken.Generate();
         var pendingRepo = new FakePendingEmailChangeRepository();
         var pending = AddPending(pendingRepo, token);
-        pending.Confirm();
+        Assert.True(pending.Confirm().IsSuccess);
         var autheo = new FakeAutheoEmailClient();
         var handler = new ChangeEmailCommandHandler(
             pendingRepo, autheo, new FakeUnitOfWork());
@@ -263,7 +263,7 @@ public class EmailChangeTests
             email,
             EmailChangeToken.Hash(token),
             expiresAt ?? DateTime.UtcNow.AddHours(1),
-            now);
+            now).Value;
         repo.Items.Add(pending);
         return pending;
     }
