@@ -14,7 +14,7 @@ namespace TSQR.Identity.Infrastructure.Clients;
 /// Calls autheo's internal change-email endpoint. The caller's identity-scoped
 /// token is first exchanged for an autheo-scoped token so claims (including
 /// <c>sub</c>) are preserved without forwarding a token for the wrong
-/// audience. The shared internal API key proves the call came from identity.
+/// audience. Identity's own service credential proves where the call came from.
 /// </summary>
 public sealed class AutheoEmailClient(
     HttpClient http,
@@ -42,9 +42,7 @@ public sealed class AutheoEmailClient(
         request.Headers.Authorization = new AuthenticationHeaderValue(
             "Bearer",
             exchange.Value);
-        if (!string.IsNullOrWhiteSpace(options.InternalApiKey))
-            request.Headers.Add("X-Internal-Api-Key", options.InternalApiKey);
-        AddServiceCredential(request);
+        request.Headers.Add(ServiceCredentialHeader, options.ServiceCredential);
 
         HttpResponseMessage response;
         try
@@ -81,7 +79,7 @@ public sealed class AutheoEmailClient(
             if (response.StatusCode == HttpStatusCode.Forbidden)
             {
                 logger.LogError(
-                    "Autheo rejected the internal change-email call. Check Autheo:InternalApiKey.");
+                    "Autheo rejected the internal change-email call. Check Autheo:ServiceCredential.");
                 return new DomainError(
                     "AutheoForbidden",
                     "The authentication service rejected the email change.");
@@ -101,20 +99,14 @@ public sealed class AutheoEmailClient(
         }
     }
 
-    private void AddServiceCredential(HttpRequestMessage request)
-    {
-        if (!string.IsNullOrWhiteSpace(options.ServiceCredential))
-            request.Headers.Add(ServiceCredentialHeader, options.ServiceCredential);
-    }
-
     private async Task<Result<string>> ExchangeForAutheoAsync(
         string accessToken,
         CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(options.InternalApiKey))
+        if (string.IsNullOrWhiteSpace(options.ServiceCredential))
         {
             logger.LogError(
-                "Autheo:InternalApiKey is not configured; cannot exchange the identity token for autheo.");
+                "Autheo:ServiceCredential is not configured; cannot exchange the identity token for autheo.");
             return new DomainError(
                 "AutheoForbidden",
                 "The authentication service rejected the email change.");
@@ -127,8 +119,7 @@ public sealed class AutheoEmailClient(
                 options: JsonOptions),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        request.Headers.Add("X-Internal-Api-Key", options.InternalApiKey);
-        AddServiceCredential(request);
+        request.Headers.Add(ServiceCredentialHeader, options.ServiceCredential);
 
         HttpResponseMessage response;
         try
@@ -162,7 +153,7 @@ public sealed class AutheoEmailClient(
             if (response.StatusCode == HttpStatusCode.Forbidden)
             {
                 logger.LogError(
-                    "Autheo rejected the internal token exchange. Check Autheo:InternalApiKey.");
+                    "Autheo rejected the internal token exchange. Check Autheo:ServiceCredential.");
                 return new DomainError(
                     "AutheoForbidden",
                     "The authentication service rejected the email change.");
