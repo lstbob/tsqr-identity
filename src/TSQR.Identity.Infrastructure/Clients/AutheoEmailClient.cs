@@ -21,6 +21,8 @@ public sealed class AutheoEmailClient(
     AutheoOptions options,
     ILogger<AutheoEmailClient> logger) : IAutheoEmailClient
 {
+    private const string ServiceCredentialHeader = "X-Service-Credential";
+
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web);
 
@@ -42,6 +44,7 @@ public sealed class AutheoEmailClient(
             exchange.Value);
         if (!string.IsNullOrWhiteSpace(options.InternalApiKey))
             request.Headers.Add("X-Internal-Api-Key", options.InternalApiKey);
+        AddServiceCredential(request);
 
         HttpResponseMessage response;
         try
@@ -98,6 +101,12 @@ public sealed class AutheoEmailClient(
         }
     }
 
+    private void AddServiceCredential(HttpRequestMessage request)
+    {
+        if (!string.IsNullOrWhiteSpace(options.ServiceCredential))
+            request.Headers.Add(ServiceCredentialHeader, options.ServiceCredential);
+    }
+
     private async Task<Result<string>> ExchangeForAutheoAsync(
         string accessToken,
         CancellationToken ct)
@@ -119,6 +128,7 @@ public sealed class AutheoEmailClient(
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         request.Headers.Add("X-Internal-Api-Key", options.InternalApiKey);
+        AddServiceCredential(request);
 
         HttpResponseMessage response;
         try

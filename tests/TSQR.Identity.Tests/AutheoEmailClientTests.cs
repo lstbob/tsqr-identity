@@ -36,12 +36,14 @@ public class AutheoEmailClientTests
         Assert.Equal("/internal/auth/exchange", exchange.Path);
         Assert.Equal("Bearer identity-token", exchange.Authorization);
         Assert.Equal("internal-key", exchange.InternalApiKey);
+        Assert.Equal("identity-credential", exchange.ServiceCredential);
         Assert.Contains("\"audience\":\"tsqr-autheo\"", exchange.Body);
 
         var change = handler.Requests[1];
         Assert.Equal("/api/auth/change-email", change.Path);
         Assert.Equal("Bearer autheo-token", change.Authorization);
         Assert.Equal("internal-key", change.InternalApiKey);
+        Assert.Equal("identity-credential", change.ServiceCredential);
     }
 
     [Fact]
@@ -90,6 +92,7 @@ public class AutheoEmailClientTests
             {
                 BaseUrl = "http://autheo",
                 InternalApiKey = internalApiKey,
+                ServiceCredential = "identity-credential",
             },
             NullLogger<AutheoEmailClient>.Instance);
     }
@@ -101,6 +104,7 @@ public class AutheoEmailClientTests
         string Path,
         string? Authorization,
         string? InternalApiKey,
+        string? ServiceCredential,
         string Body);
 
     private sealed class StubHandler(
@@ -120,10 +124,16 @@ public class AutheoEmailClientTests
                 out var values)
                 ? values.Single()
                 : null;
+            var serviceCredential = request.Headers.TryGetValues(
+                "X-Service-Credential",
+                out var credentials)
+                ? credentials.Single()
+                : null;
             Requests.Add(new CapturedRequest(
                 request.RequestUri?.AbsolutePath ?? string.Empty,
                 request.Headers.Authorization?.ToString(),
                 internalApiKey,
+                serviceCredential,
                 body));
             return responder(request);
         }
