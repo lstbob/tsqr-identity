@@ -23,7 +23,7 @@ public class AutheoEmailClientTests
                 "/api/auth/change-email" => new HttpResponseMessage(HttpStatusCode.OK),
                 _ => new HttpResponseMessage(HttpStatusCode.NotFound),
             });
-        var client = CreateClient(handler, "internal-key");
+        var client = CreateClient(handler, "identity-credential");
 
         var result = await client.ChangeEmailAsync(
             "identity-token",
@@ -35,13 +35,15 @@ public class AutheoEmailClientTests
         var exchange = handler.Requests[0];
         Assert.Equal("/internal/auth/exchange", exchange.Path);
         Assert.Equal("Bearer identity-token", exchange.Authorization);
-        Assert.Equal("internal-key", exchange.InternalApiKey);
+        Assert.False(exchange.HasInternalApiKey);
+        Assert.Equal("identity-credential", exchange.ServiceCredential);
         Assert.Contains("\"audience\":\"tsqr-autheo\"", exchange.Body);
 
         var change = handler.Requests[1];
         Assert.Equal("/api/auth/change-email", change.Path);
         Assert.Equal("Bearer autheo-token", change.Authorization);
-        Assert.Equal("internal-key", change.InternalApiKey);
+        Assert.False(change.HasInternalApiKey);
+        Assert.Equal("identity-credential", change.ServiceCredential);
     }
 
     [Fact]
@@ -51,7 +53,7 @@ public class AutheoEmailClientTests
             request.RequestUri?.AbsolutePath == "/internal/auth/exchange"
                 ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
                 : new HttpResponseMessage(HttpStatusCode.OK));
-        var client = CreateClient(handler, "internal-key");
+        var client = CreateClient(handler, "identity-credential");
 
         var result = await client.ChangeEmailAsync("identity-token", "new@example.com");
 
@@ -62,11 +64,11 @@ public class AutheoEmailClientTests
     }
 
     [Fact]
-    public async Task ChangeEmail_WithoutInternalApiKey_FailsBeforeCallingAutheo()
+    public async Task ChangeEmail_WithoutServiceCredential_FailsBeforeCallingAutheo()
     {
         var handler = new StubHandler(
             _ => new HttpResponseMessage(HttpStatusCode.OK));
-        var client = CreateClient(handler, internalApiKey: string.Empty);
+        var client = CreateClient(handler, serviceCredential: string.Empty);
 
         var result = await client.ChangeEmailAsync("identity-token", "new@example.com");
 
@@ -78,7 +80,7 @@ public class AutheoEmailClientTests
 
     private static AutheoEmailClient CreateClient(
         StubHandler handler,
-        string internalApiKey)
+        string serviceCredential)
     {
         var http = new HttpClient(handler)
         {
@@ -89,7 +91,7 @@ public class AutheoEmailClientTests
             new AutheoOptions
             {
                 BaseUrl = "http://autheo",
-                InternalApiKey = internalApiKey,
+                ServiceCredential = serviceCredential,
             },
             NullLogger<AutheoEmailClient>.Instance);
     }
@@ -100,7 +102,8 @@ public class AutheoEmailClientTests
     private sealed record CapturedRequest(
         string Path,
         string? Authorization,
-        string? InternalApiKey,
+        bool HasInternalApiKey,
+        string? ServiceCredential,
         string Body);
 
     private sealed class StubHandler(
@@ -115,15 +118,16 @@ public class AutheoEmailClientTests
             var body = request.Content is null
                 ? string.Empty
                 : await request.Content.ReadAsStringAsync(cancellationToken);
-            var internalApiKey = request.Headers.TryGetValues(
-                "X-Internal-Api-Key",
-                out var values)
-                ? values.Single()
+            var serviceCredential = request.Headers.TryGetValues(
+                "X-Service-Credential",
+                out var credentials)
+                ? credentials.Single()
                 : null;
             Requests.Add(new CapturedRequest(
                 request.RequestUri?.AbsolutePath ?? string.Empty,
                 request.Headers.Authorization?.ToString(),
-                internalApiKey,
+                request.Headers.Contains("X-Internal-Api-Key"),
+                serviceCredential,
                 body));
             return responder(request);
         }
