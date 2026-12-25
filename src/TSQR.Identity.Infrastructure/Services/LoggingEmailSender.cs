@@ -27,9 +27,8 @@ public sealed class LoggingEmailSender(
         }
 
         logger.LogWarning(
-            "Email change confirmation for {Email}. Expires at {ExpiresAt:O}. " +
+            "Email change requested. Expires at {ExpiresAt:O}. " +
             "Confirmation URL: {ConfirmationUrl}",
-            newEmail,
             expiresAt,
             BuildConfirmationUrl(newEmail, token));
 
