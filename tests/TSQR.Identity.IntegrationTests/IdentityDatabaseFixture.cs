@@ -34,6 +34,7 @@ public sealed class IdentityDatabaseFixture : IAsyncLifetime
 
         ConnectionString = _container.GetConnectionString();
         await WaitForSeedAsync();
+        await ApplyMigrationsAsync(infraDirectory);
 
         Db = new DbProbe(ConnectionString);
         Api = new IdentityApiFactory(ConnectionString);
@@ -45,6 +46,21 @@ public sealed class IdentityDatabaseFixture : IAsyncLifetime
             await Api.DisposeAsync();
         if (_container is not null)
             await _container.DisposeAsync();
+    }
+
+    private async Task ApplyMigrationsAsync(string infraDirectory)
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using (var journal = new NpgsqlCommand(
+            "CREATE TABLE IF NOT EXISTS \"_SchemaVersions\" (scriptname TEXT PRIMARY KEY)", connection))
+            await journal.ExecuteNonQueryAsync();
+
+        foreach (var migration in InfraScriptLocator.FindMigrations(infraDirectory))
+        {
+            await using var command = new NpgsqlCommand(await File.ReadAllTextAsync(migration), connection);
+            await command.ExecuteNonQueryAsync();
+        }
     }
 
     private async Task WaitForSeedAsync()

@@ -66,6 +66,34 @@ public sealed class InfraScriptLocatorTests : IDisposable
         Assert.Contains(configured, error.Message);
     }
 
+    [Fact]
+    public void FindMigrations_returns_the_scripts_in_file_name_order()
+    {
+        var migrations = Path.Combine(_workspace, "migrations", "tsqr_identity");
+        Directory.CreateDirectory(migrations);
+        foreach (var name in new[] { "0003_c.sql", "0001_a.sql", "0002_b.sql", "baseline.txt" })
+            File.WriteAllText(Path.Combine(migrations, name), "SELECT 1;");
+
+        var scripts = InfraScriptLocator.FindMigrations(Path.Combine(_workspace, "infra"));
+
+        Assert.Equal(["0001_a.sql", "0002_b.sql", "0003_c.sql"], scripts.Select(Path.GetFileName));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FindMigrations_names_the_searched_folder_when_no_script_exists(bool folderExists)
+    {
+        var migrations = Path.Combine(_workspace, "migrations", "tsqr_identity");
+        if (folderExists)
+            Directory.CreateDirectory(migrations);
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => InfraScriptLocator.FindMigrations(Path.Combine(_workspace, "infra")));
+
+        Assert.Contains(migrations, error.Message);
+    }
+
     private string MakeRepo()
     {
         var repo = Path.Combine(_workspace, "tsqr-identity");

@@ -19,6 +19,8 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
     public string? UpdatedBy { get; private set; }
     public DateTime? DeletedAt { get; private set; }
     public string? DeletedBy { get; private set; }
+    public string? Email { get; private set; }
+    public int EmailVersion { get; private set; }
 
     private UserProfile(string id) : base(new UserProfileId(id)) { }
 
@@ -106,7 +108,9 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
         string? createdBy,
         string? updatedBy,
         DateTime? deletedAt,
-        string? deletedBy) => new(id)
+        string? deletedBy,
+        string? email = null,
+        int emailVersion = 0) => new(id)
         {
             FirstName = firstName,
             LastName = lastName,
@@ -121,7 +125,42 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
             UpdatedBy = updatedBy,
             DeletedAt = deletedAt,
             DeletedBy = deletedBy,
+            Email = email,
+            EmailVersion = emailVersion,
         };
+
+    public bool HasConfirmedEmail => EmailVersion > 0;
+
+    public bool ConfirmAccount(ValueObjects.Email? email, string? fullName, string confirmedBy)
+    {
+        var changed = false;
+
+        if (email is not null && !HasConfirmedEmail)
+        {
+            Email = email.Value;
+            EmailVersion = 1;
+            changed = true;
+        }
+
+        if (FirstName is null && LastName is null)
+        {
+            var (firstName, lastName) = SplitFullName(fullName);
+            if (firstName is not null)
+            {
+                FirstName = firstName;
+                LastName = lastName;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            UpdatedBy = confirmedBy;
+            UpdatedAt = DateTime.UtcNow;
+        }
+
+        return changed;
+    }
 
     public Result UpdateProfile(
         string? firstName = null,
@@ -229,6 +268,16 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
         UpdatedBy = updatedBy;
         UpdatedAt = DateTime.UtcNow;
         return Result.Success();
+    }
+
+    private static (string? FirstName, string? LastName) SplitFullName(string? fullName)
+    {
+        var parts = (fullName ?? string.Empty).Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var names = parts.Select(part => ValueObjects.PersonName.Create(part)).ToList();
+        if (names.Count == 0 || names.Any(name => name.IsFailure))
+            return (null, null);
+
+        return (names[0].Value.Value, names.Count == 2 ? names[1].Value.Value : null);
     }
 
     private static Result ValidateLockoutEnd(DateTime until)
