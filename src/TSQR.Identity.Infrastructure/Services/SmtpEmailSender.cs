@@ -20,14 +20,51 @@ public sealed class SmtpEmailSender(
         DateTime expiresAt,
         CancellationToken ct = default)
     {
+        await SendAsync(
+            newEmail,
+            "Confirm your new TownsSquare email address",
+            BuildBody(newEmail, token, expiresAt),
+            "Email change confirmation",
+            ct);
+    }
+
+    public Task SendEmailChangedNoticeAsync(string oldEmail, CancellationToken ct = default) =>
+        SendAsync(
+            oldEmail,
+            "Your TownsSquare sign-in email was changed",
+            """
+            The sign-in email of your TownsSquare account was changed. Sign-in with
+            the new address works in a moment.
+
+            If you did not make this change, reset your password and contact
+            support at once.
+            """,
+            "Email changed notice",
+            ct);
+
+    public Task SendEmailChangeRejectedNoticeAsync(string toEmail, CancellationToken ct = default) =>
+        SendAsync(
+            toEmail,
+            "Your TownsSquare email change could not be completed",
+            """
+            The change of your TownsSquare sign-in email could not be completed.
+            Sign-in still uses this address.
+
+            If you still want to change it, request the change again.
+            """,
+            "Email change rejected notice",
+            ct);
+
+    private async Task SendAsync(string to, string subject, string body, string kind, CancellationToken ct)
+    {
         using var message = new MailMessage
         {
             From = new MailAddress(options.FromAddress, options.FromName),
-            Subject = "Confirm your new TownsSquare email address",
-            Body = BuildBody(newEmail, token, expiresAt),
+            Subject = subject,
+            Body = body,
             IsBodyHtml = false,
         };
-        message.To.Add(newEmail);
+        message.To.Add(to);
 
         using var client = new SmtpClient(options.SmtpHost, options.SmtpPort)
         {
@@ -42,13 +79,14 @@ public sealed class SmtpEmailSender(
 
         try
         {
-            await client.SendMailAsync(message);
-            logger.LogInformation("Email change confirmation sent.");
+            await client.SendMailAsync(message, ct);
+            logger.LogInformation("{Kind} sent.", kind);
         }
         catch (Exception ex)
         {
             logger.LogError(
-                "Could not send email change confirmation. {Error} {Status} {Cause}",
+                "Could not send {Kind}. {Error} {Status} {Cause}",
+                kind,
                 ex.GetType().Name,
                 (ex as SmtpException)?.StatusCode,
                 ex.InnerException?.GetType().Name);

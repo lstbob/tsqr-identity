@@ -16,6 +16,7 @@ public static class MessagingRegistration
         services.TryAddSingleton(TimeProvider.System);
         services.AddTsqrIntegrationEventConsumer(configuration);
         services.AddIntegrationEventHandler<AccountConfirmed, AccountConfirmedHandler>();
+        services.AddIntegrationEventHandler<UserEmailChangeRejected, UserEmailChangeRejectedHandler>();
         services.AddTsqrRabbitMqTransport(configuration);
         services.MakeConsumerStartResilient();
         services.AddHostedService<OutboxPublisherService>();

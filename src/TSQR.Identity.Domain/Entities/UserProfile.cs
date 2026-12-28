@@ -162,6 +162,38 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
         return changed;
     }
 
+    public Result ChangeEmail(ValueObjects.Email newEmail, string changedBy)
+    {
+        if (string.Equals(Email, newEmail.Value, StringComparison.Ordinal))
+            return new ValidationError(nameof(Email), "The new email equals the current email.");
+
+        Email = newEmail.Value;
+        EmailVersion += 1;
+        UpdatedBy = changedBy;
+        UpdatedAt = DateTime.UtcNow;
+        return Result.Success();
+    }
+
+    public bool IsCurrentEmail(string email, int version)
+    {
+        var normalised = ValueObjects.Email.Create(email, nameof(Email));
+        return normalised.IsSuccess
+            && string.Equals(Email, normalised.Value.Value, StringComparison.Ordinal)
+            && EmailVersion == version;
+    }
+
+    public Result RestoreEmail(string rejectedEmail, int rejectedVersion, string? previousEmail, string restoredBy)
+    {
+        if (!IsCurrentEmail(rejectedEmail, rejectedVersion))
+            return new DomainError("StaleEmailChangeRejection", "The rejected email change is not the current one.");
+
+        Email = previousEmail;
+        EmailVersion += 1;
+        UpdatedBy = restoredBy;
+        UpdatedAt = DateTime.UtcNow;
+        return Result.Success();
+    }
+
     public Result UpdateProfile(
         string? firstName = null,
         string? lastName = null,

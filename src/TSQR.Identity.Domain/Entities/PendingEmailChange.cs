@@ -12,6 +12,7 @@ public sealed class PendingEmailChange : Entity<string>, IAggregateRoot
     public DateTime ExpiresAt { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public bool IsConfirmed { get; private set; }
+    public string? PreviousEmail { get; private set; }
 
     private PendingEmailChange(string id) : base(id) { }
 
@@ -53,7 +54,8 @@ public sealed class PendingEmailChange : Entity<string>, IAggregateRoot
         string tokenHash,
         DateTime expiresAt,
         DateTime createdAt,
-        bool isConfirmed) => new(id)
+        bool isConfirmed,
+        string? previousEmail = null) => new(id)
         {
             UserId = userId,
             NewEmail = newEmail,
@@ -61,18 +63,20 @@ public sealed class PendingEmailChange : Entity<string>, IAggregateRoot
             ExpiresAt = expiresAt,
             CreatedAt = createdAt,
             IsConfirmed = isConfirmed,
+            PreviousEmail = previousEmail,
         };
 
     public bool IsExpired(DateTime utcNow) => ExpiresAt <= utcNow;
 
     public bool IsActive(DateTime utcNow) => !IsConfirmed && !IsExpired(utcNow);
 
-    public Result Confirm()
+    public Result Confirm(string? previousEmail = null)
     {
         if (IsConfirmed)
             return new DomainError(nameof(IsConfirmed), "The email change has already been confirmed.");
 
         IsConfirmed = true;
+        PreviousEmail = previousEmail;
         return Result.Success();
     }
 }

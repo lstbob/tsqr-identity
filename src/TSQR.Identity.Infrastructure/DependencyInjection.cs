@@ -1,7 +1,6 @@
 using TSQR.Common.Messaging;
 using TSQR.Identity.Application.Abstractions;
 using TSQR.Identity.Domain.Repositories;
-using TSQR.Identity.Infrastructure.Clients;
 using TSQR.Identity.Infrastructure.Dapper;
 using TSQR.Identity.Infrastructure.Options;
 using TSQR.Identity.Infrastructure.Repositories;
@@ -14,12 +13,8 @@ public static class DependencyInjection
     public static IServiceCollection AddIdentityInfrastructure(
         this IServiceCollection services,
         string connectionString,
-        AutheoOptions autheoOptions,
         EmailOptions emailOptions)
     {
-        if (string.IsNullOrWhiteSpace(autheoOptions.BaseUrl))
-            throw new InvalidOperationException("Autheo:BaseUrl must be configured.");
-
         services.AddScoped<ISqlUnitOfWork>(_ => new DapperUnitOfWork(connectionString));
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<ISqlUnitOfWork>());
 
@@ -32,13 +27,6 @@ public static class DependencyInjection
         services.AddScoped<IInboxUnitOfWork, SqlInboxUnitOfWork>();
         services.AddScoped<IOutboxStore, DapperOutboxStore>();
         services.AddScoped<ICrossDomainEventBus, OutboxCrossDomainEventBus>();
-
-        services.AddSingleton(autheoOptions);
-        services.AddHttpClient<IAutheoEmailClient, AutheoEmailClient>(client =>
-        {
-            client.BaseAddress = new Uri(autheoOptions.BaseUrl.TrimEnd('/') + "/");
-            client.Timeout = TimeSpan.FromSeconds(15);
-        });
 
         services.AddSingleton(emailOptions);
         if (!string.IsNullOrWhiteSpace(emailOptions.SmtpHost))
