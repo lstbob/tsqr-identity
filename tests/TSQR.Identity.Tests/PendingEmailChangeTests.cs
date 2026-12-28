@@ -98,4 +98,45 @@ public class UserProfileValueObjectTests
         Assert.True(result.IsFailure);
         Assert.Equal(field, Assert.IsType<ValidationError>(result.Error).Code);
     }
+
+    [Fact]
+    public void Confirm_StoresPreviousEmailAndRehydrateKeepsIt()
+    {
+        var pending = PendingEmailChange.Create(
+            "user-1", "new@example.com", "hash", Now.AddHours(1), Now).Value;
+        Assert.Null(pending.PreviousEmail);
+
+        Assert.True(pending.Confirm("old@example.com").IsSuccess);
+
+        Assert.True(pending.IsConfirmed);
+        Assert.Equal("old@example.com", pending.PreviousEmail);
+        var rehydrated = PendingEmailChange.Rehydrate(
+            pending.Id, "user-1", "new@example.com", "hash", pending.ExpiresAt, Now, true,
+            previousEmail: "old@example.com");
+        Assert.Equal("old@example.com", rehydrated.PreviousEmail);
+    }
+
+    [Fact]
+    public void Confirm_WithoutPreviousEmailKeepsItNull()
+    {
+        var pending = PendingEmailChange.Create(
+            "user-1", "new@example.com", "hash", Now.AddHours(1), Now).Value;
+
+        Assert.True(pending.Confirm(null).IsSuccess);
+
+        Assert.Null(pending.PreviousEmail);
+    }
+
+    [Fact]
+    public void Confirm_TwiceFailsAndKeepsTheFirstPreviousEmail()
+    {
+        var pending = PendingEmailChange.Create(
+            "user-1", "new@example.com", "hash", Now.AddHours(1), Now).Value;
+        pending.Confirm("old@example.com");
+
+        var second = pending.Confirm("other@example.com");
+
+        Assert.True(second.IsFailure);
+        Assert.Equal("old@example.com", pending.PreviousEmail);
+    }
 }

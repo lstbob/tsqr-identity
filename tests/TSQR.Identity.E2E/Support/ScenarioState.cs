@@ -13,4 +13,16 @@ public sealed class ScenarioState
     public JsonDocument? Json { get; set; }
 
     public string? AccessToken { get; set; }
+
+    public string? FirstAddress { get; set; }
+
+    public string? SecondAddress { get; set; }
+
+    public string? FirstConfirmationToken { get; set; }
+
+    public string? PendingToken { get; set; }
+
+    public string? NoticeText { get; set; }
+
+    public bool AdminEmailChanged { get; set; }
 }
