@@ -1,3 +1,4 @@
+using TSQR.Common.Messaging;
 using TSQR.Identity.Application.Abstractions;
 using TSQR.Identity.Domain.Repositories;
 using TSQR.Identity.Infrastructure.Clients;
@@ -26,6 +27,11 @@ public static class DependencyInjection
         services.AddScoped<IUserAdminRepository, UserAdminRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IPendingEmailChangeRepository, PendingEmailChangeRepository>();
+
+        services.AddScoped<IInboxStore, DapperInboxStore>();
+        services.AddScoped<IInboxUnitOfWork, SqlInboxUnitOfWork>();
+        services.AddScoped<IOutboxStore, DapperOutboxStore>();
+        services.AddScoped<ICrossDomainEventBus, OutboxCrossDomainEventBus>();
 
         services.AddSingleton(autheoOptions);
         services.AddHttpClient<IAutheoEmailClient, AutheoEmailClient>(client =>

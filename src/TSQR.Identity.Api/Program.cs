@@ -1,4 +1,5 @@
 using TSQR.Common.WebApi;
+using TSQR.Identity.Api.Messaging;
 using TSQR.Identity.Api.Security;
 using TSQR.Identity.Application;
 using TSQR.Identity.Application.Abstractions;
@@ -25,6 +26,7 @@ builder.Services.AddIdentityInfrastructure(connectionString, autheoOptions, emai
 builder.Services.AddApplicationFeatures();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+builder.Services.AddIdentityMessaging(builder.Configuration);
 
 var app = builder.Build();
 

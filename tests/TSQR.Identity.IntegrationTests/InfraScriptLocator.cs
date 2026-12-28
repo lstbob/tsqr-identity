@@ -39,6 +39,19 @@ public static class InfraScriptLocator
     public static string Locate()
         => Locate(Environment.GetEnvironmentVariable(EnvironmentVariable), RepositoryPaths.Root);
 
+    public static IReadOnlyList<string> FindMigrations(string infraDirectory)
+    {
+        var directory = Path.GetFullPath(Path.Combine(infraDirectory, "..", "migrations", "tsqr_identity"));
+        var scripts = Directory.Exists(directory)
+            ? Directory.GetFiles(directory, "*.sql").OrderBy(Path.GetFileName, StringComparer.Ordinal).ToList()
+            : [];
+        return scripts.Count > 0
+            ? scripts
+            : throw new InvalidOperationException(
+                $"The identity migrations were not found. Searched folder: {directory}. " +
+                $"Set {EnvironmentVariable} to the infra folder of a tsqr-deploy checkout.");
+    }
+
     private static bool HasAllScripts(string directory)
         => Directory.Exists(directory)
            && RequiredScripts.All(script => File.Exists(Path.Combine(directory, script)));

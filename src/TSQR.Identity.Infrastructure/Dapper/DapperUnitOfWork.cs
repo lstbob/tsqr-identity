@@ -29,37 +29,37 @@ public sealed class DapperUnitOfWork(string connectionString) : ISqlUnitOfWork, 
 
     public async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
-        const int maxAttempts = 3;
-        const int delayMs = 100;
-
-        for (int attempt = 1; ; attempt++)
+        if (_transaction is null) return 0;
+        try
         {
-            if (_transaction is null) EnsureTransaction();
-            try
-            {
-                await _transaction!.CommitAsync(ct);
-                _transaction.Dispose();
-                _transaction = null;
-                _connectionAdapter = new DapperConnection(_connection, null);
-                return 0;
-            }
-            catch (Exception ex) when (attempt < maxAttempts && IsTransient(ex))
-            {
-                try { await _transaction!.RollbackAsync(ct); } catch { }
-                _transaction?.Dispose();
-                _transaction = null;
-                _connectionAdapter = new DapperConnection(_connection, null);
-                await Task.Delay(delayMs * attempt, ct);
-                EnsureTransaction();
-            }
+            await _transaction.CommitAsync(ct);
+        }
+        finally
+        {
+            ReleaseTransaction();
+        }
+
+        return 0;
+    }
+
+    public async Task RollbackAsync(CancellationToken ct = default)
+    {
+        if (_transaction is null) return;
+        try
+        {
+            await _transaction.RollbackAsync(ct);
+        }
+        finally
+        {
+            ReleaseTransaction();
         }
     }
 
-    private static bool IsTransient(Exception ex)
+    private void ReleaseTransaction()
     {
-        if (ex is NpgsqlException npgsql) return npgsql.IsTransient;
-        if (ex is IOException) return true;
-        return false;
+        _transaction?.Dispose();
+        _transaction = null;
+        _connectionAdapter = null;
     }
 
     public void Dispose()
