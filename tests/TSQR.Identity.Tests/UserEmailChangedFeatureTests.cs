@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using TSQR.Common.Errors;
+using TSQR.Common.Results;
 using TSQR.Identity.Application.Commands.Profile;
 using TSQR.Identity.Application.IntegrationEvents;
 using TSQR.Identity.Domain.Entities;

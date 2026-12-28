@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using TSQR.Common.Errors;
+using TSQR.Common.Results;
 using TSQR.Identity.Application.IntegrationEvents;
 using TSQR.Identity.Domain.Entities;
 using TSQR.Identity.Tests;
