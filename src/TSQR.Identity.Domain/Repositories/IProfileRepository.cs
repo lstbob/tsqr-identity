@@ -6,7 +6,10 @@ public interface IProfileRepository
 {
     Task<UserProfile?> GetByIdAsync(string userId, CancellationToken ct = default);
     Task<bool> ExistsAsync(string userId, CancellationToken ct = default);
-    Task CreateAsync(UserProfile profile, CancellationToken ct = default);
+    Task<bool> IsDeletedAsync(string userId, CancellationToken ct = default);
+    Task<string?> FindEmailHolderAsync(string email, string exceptUserId, CancellationToken ct = default);
+    Task<bool> CreateAsync(UserProfile profile, CancellationToken ct = default);
+    Task<bool> ConfirmAccountAsync(UserProfile profile, CancellationToken ct = default);
     Task UpsertAsync(UserProfile profile, CancellationToken ct = default);
     Task UpdateAsync(UserProfile profile, CancellationToken ct = default);
 }

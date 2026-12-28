@@ -119,5 +119,7 @@ public class RepositoryCancellationTests
 
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(0);
+
+        public Task RollbackAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 }

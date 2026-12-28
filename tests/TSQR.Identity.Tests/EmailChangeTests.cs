@@ -313,11 +313,21 @@ public class EmailChangeTests
         public Task<bool> ExistsAsync(string userId, CancellationToken ct = default) =>
             Task.FromResult(Exists);
 
-        public Task CreateAsync(UserProfile profile, CancellationToken ct = default)
+        public Task<bool> IsDeletedAsync(string userId, CancellationToken ct = default) =>
+            Task.FromResult(false);
+
+        public Task<string?> FindEmailHolderAsync(
+            string email, string exceptUserId, CancellationToken ct = default) =>
+            Task.FromResult<string?>(null);
+
+        public Task<bool> ConfirmAccountAsync(UserProfile profile, CancellationToken ct = default) =>
+            Task.FromResult(true);
+
+        public Task<bool> CreateAsync(UserProfile profile, CancellationToken ct = default)
         {
             Created = profile;
             Exists = true;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
 
         public Task UpsertAsync(UserProfile profile, CancellationToken ct = default)

@@ -8,7 +8,8 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
 {
     private const string ProfileColumns =
         "Id::text AS Id, FirstName, LastName, AvatarUrl, Bio, CreatedAt, UpdatedAt, LockoutEnd, " +
-        "CreatedBy, UpdatedBy, LockedBy, LockReason, DeletedAt, DeletedBy";
+        "CreatedBy, UpdatedBy, LockedBy, LockReason, DeletedAt, DeletedBy, " +
+        "Email, EmailVersion, xmin::text::bigint AS RowVersion";
 
     public async Task<UserProfile?> GetByIdAsync(string userId, CancellationToken ct = default)
     {
@@ -28,15 +29,29 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
         return count > 0;
     }
 
-    public async Task CreateAsync(UserProfile profile, CancellationToken ct = default)
+    public Task<bool> IsDeletedAsync(string userId, CancellationToken ct = default) =>
+        uow.Connection.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM user_profiles WHERE Id = @Id::uuid AND DeletedAt IS NOT NULL)",
+            new { Id = userId },
+            ct);
+
+    public Task<string?> FindEmailHolderAsync(
+        string email, string exceptUserId, CancellationToken ct = default) =>
+        uow.Connection.QuerySingleOrDefaultAsync<string>(
+            "SELECT Id::text FROM user_profiles " +
+            "WHERE lower(btrim(Email)) = lower(btrim(@Email)) AND Id <> @ExceptId::uuid",
+            new { Email = email, ExceptId = exceptUserId },
+            ct);
+
+    public async Task<bool> CreateAsync(UserProfile profile, CancellationToken ct = default)
     {
-        await uow.Connection.ExecuteAsync(
+        var affected = await uow.Connection.ExecuteAsync(
             @"INSERT INTO user_profiles
                   (Id, FirstName, LastName, AvatarUrl, Bio, CreatedAt, UpdatedAt, LockoutEnd,
-                   CreatedBy, UpdatedBy, LockedBy, LockReason)
+                   CreatedBy, UpdatedBy, LockedBy, LockReason, Email, EmailVersion)
               VALUES
                   (@Id::uuid, @FirstName, @LastName, @AvatarUrl, @Bio, @CreatedAt, @UpdatedAt, @LockoutEnd,
-                   @CreatedBy, @UpdatedBy, @LockedBy, @LockReason)
+                   @CreatedBy, @UpdatedBy, @LockedBy, @LockReason, @Email, @EmailVersion)
               ON CONFLICT (Id) DO NOTHING",
             new
             {
@@ -52,8 +67,33 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
                 profile.UpdatedBy,
                 profile.LockedBy,
                 profile.LockReason,
+                profile.Email,
+                profile.EmailVersion,
             },
             ct);
+        return affected == 1;
+    }
+
+    public async Task<bool> ConfirmAccountAsync(UserProfile profile, CancellationToken ct = default)
+    {
+        var affected = await uow.Connection.ExecuteAsync(
+            @"UPDATE user_profiles SET Email = @Email, EmailVersion = @EmailVersion,
+              FirstName = @FirstName, LastName = @LastName,
+              UpdatedAt = @UpdatedAt, UpdatedBy = @UpdatedBy
+              WHERE Id = @Id::uuid AND DeletedAt IS NULL AND xmin::text::bigint = @RowVersion",
+            new
+            {
+                Id = profile.Id.Value,
+                profile.Email,
+                profile.EmailVersion,
+                profile.FirstName,
+                profile.LastName,
+                profile.UpdatedAt,
+                profile.UpdatedBy,
+                profile.RowVersion,
+            },
+            ct);
+        return affected == 1;
     }
 
     public async Task UpsertAsync(UserProfile profile, CancellationToken ct = default)
@@ -134,10 +174,19 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
         string? LockedBy,
         string? LockReason,
         DateTime? DeletedAt,
-        string? DeletedBy)
+        string? DeletedBy,
+        string? Email,
+        int EmailVersion,
+        long RowVersion)
     {
-        public UserProfile ToEntity() => UserProfile.Rehydrate(
-            Id, FirstName, LastName, AvatarUrl, Bio, CreatedAt, UpdatedAt, LockoutEnd,
-            LockedBy, LockReason, CreatedBy, UpdatedBy, DeletedAt, DeletedBy);
+        public UserProfile ToEntity()
+        {
+            var profile = UserProfile.Rehydrate(
+                Id, FirstName, LastName, AvatarUrl, Bio, CreatedAt, UpdatedAt, LockoutEnd,
+                LockedBy, LockReason, CreatedBy, UpdatedBy, DeletedAt, DeletedBy,
+                Email, EmailVersion);
+            profile.SetRowVersion(RowVersion);
+            return profile;
+        }
     }
 }

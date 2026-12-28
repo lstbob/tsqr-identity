@@ -43,11 +43,15 @@ public sealed class SmtpEmailSender(
         try
         {
             await client.SendMailAsync(message);
-            logger.LogInformation("Email change confirmation sent to {Email}.", newEmail);
+            logger.LogInformation("Email change confirmation sent.");
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Could not send email change confirmation to {Email}.", newEmail);
+            logger.LogError(
+                "Could not send email change confirmation. {Error} {Status} {Cause}",
+                ex.GetType().Name,
+                (ex as SmtpException)?.StatusCode,
+                ex.InnerException?.GetType().Name);
             throw;
         }
     }
