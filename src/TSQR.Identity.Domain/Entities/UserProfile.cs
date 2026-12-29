@@ -184,15 +184,15 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
     {
         var changed = false;
 
-        if (email is not null && !HasConfirmedEmail)
+        if (!HasConfirmedEmail && Email is not null && EmailVersion == 0)
+        {
+            EmailVersion = 1;
+            changed = true;
+        }
+        else if (email is not null && !HasConfirmedEmail)
         {
             Email = email.Value;
             EmailVersion += 1;
-            changed = true;
-        }
-        else if (email is null && !HasConfirmedEmail && Email is not null && EmailVersion == 0)
-        {
-            EmailVersion = 1;
             changed = true;
         }
 
