@@ -1,4 +1,5 @@
 using TSQR.Identity.Application.Commands.Profile;
+using TSQR.Identity.Application.Commands.Registration;
 using TSQR.Identity.Application.Commands.Roles;
 using TSQR.Identity.Application.Commands.Users;
 using TSQR.Identity.Application.Queries.Profile;
@@ -15,6 +16,9 @@ public static class DependencyInjection
         services.AddScoped<IInteractor<UpdateProfileCommand, Result>, UpdateProfileCommandHandler>();
         services.AddScoped<IInteractor<RequestEmailChangeCommand, Result>, RequestEmailChangeCommandHandler>();
         services.AddScoped<IInteractor<ChangeEmailCommand, Result>, ChangeEmailCommandHandler>();
+
+        services.AddScoped<IInteractor<RegisterUserCommand, Result>, RegisterUserCommandHandler>();
+        services.AddScoped<IInteractor<ExpireRegistrationsCommand, Result<int>>, ExpireRegistrationsCommandHandler>();
 
         services.AddScoped<IInteractor<UpdateUserCommand, Result>, UpdateUserCommandHandler>();
         services.AddScoped<IInteractor<DeleteUserCommand, Result>, DeleteUserCommandHandler>();

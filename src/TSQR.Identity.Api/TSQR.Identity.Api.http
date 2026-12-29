@@ -4,3 +4,13 @@ GET {{TSQR.Identity.Api_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+POST {{TSQR.Identity.Api_HostAddress}}/api/users/register
+Content-Type: application/json
+
+{
+  "email": "ada@example.org",
+  "fullName": "Ada Lovelace"
+}
+
+###

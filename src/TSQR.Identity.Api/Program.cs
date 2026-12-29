@@ -1,5 +1,8 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using TSQR.Common.WebApi;
 using TSQR.Identity.Api.Messaging;
+using TSQR.Identity.Api.RateLimiting;
+using TSQR.Identity.Api.Registration;
 using TSQR.Identity.Api.Security;
 using TSQR.Identity.Application;
 using TSQR.Identity.Application.Abstractions;
@@ -25,6 +28,9 @@ builder.Services.AddApplicationFeatures();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddIdentityMessaging(builder.Configuration);
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddRegisterRateLimit(builder.Configuration);
+builder.Services.AddHostedService<RegistrationExpiryService>();
 
 var app = builder.Build();
 

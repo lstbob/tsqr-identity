@@ -47,6 +47,12 @@ public sealed class LoggingEmailSender(
         return Task.CompletedTask;
     }
 
+    public Task SendAccountExistsNoticeAsync(string toEmail, CancellationToken ct = default)
+    {
+        logger.LogWarning("Email delivery is not configured. The account exists notice was not sent.");
+        return Task.CompletedTask;
+    }
+
     private string BuildConfirmationUrl(string newEmail, string token)
     {
         var baseUrl = options.ConfirmationUrl;
