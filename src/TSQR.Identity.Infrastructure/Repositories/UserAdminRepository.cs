@@ -8,7 +8,7 @@ public sealed class UserAdminRepository(ISqlUnitOfWork uow) : IUserAdminReposito
 {
     private const string ProfileColumns =
         "Id::text AS Id, FirstName, LastName, AvatarUrl, Bio, CreatedAt, UpdatedAt, LockoutEnd, " +
-        "CreatedBy, UpdatedBy, LockedBy, LockReason, DeletedAt, DeletedBy";
+        "CreatedBy, UpdatedBy, LockedBy, LockReason, DeletedAt, DeletedBy, NameVersion, xmin::text::bigint AS RowVersion";
 
     public async Task<List<UserProfile>> GetAllAsync(CancellationToken ct = default)
     {
@@ -27,6 +27,28 @@ public sealed class UserAdminRepository(ISqlUnitOfWork uow) : IUserAdminReposito
             new { Id = userId },
             ct);
         return row?.ToEntity();
+    }
+
+    public async Task<Result> SaveNameAsync(UserProfile user, CancellationToken ct = default)
+    {
+        var affected = await uow.Connection.ExecuteAsync(
+            @"UPDATE user_profiles SET FirstName = @FirstName, LastName = @LastName,
+              NameVersion = @NameVersion, UpdatedAt = @UpdatedAt, UpdatedBy = @UpdatedBy
+              WHERE Id = @Id::uuid AND DeletedAt IS NULL AND xmin::text::bigint = @RowVersion",
+            new
+            {
+                Id = user.Id.Value,
+                user.FirstName,
+                user.LastName,
+                user.NameVersion,
+                user.UpdatedAt,
+                user.UpdatedBy,
+                user.RowVersion,
+            },
+            ct);
+        return affected == 1
+            ? Result.Success()
+            : new ConflictError("Profile", "The profile changed while it was saved.");
     }
 
     public async Task UpdateAsync(UserProfile user, CancellationToken ct = default)
@@ -79,10 +101,18 @@ public sealed class UserAdminRepository(ISqlUnitOfWork uow) : IUserAdminReposito
         string? LockedBy,
         string? LockReason,
         DateTime? DeletedAt,
-        string? DeletedBy)
+        string? DeletedBy,
+        int NameVersion,
+        long RowVersion)
     {
-        public UserProfile ToEntity() => UserProfile.Rehydrate(
-            Id, FirstName, LastName, AvatarUrl, Bio, CreatedAt, UpdatedAt, LockoutEnd,
-            LockedBy, LockReason, CreatedBy, UpdatedBy, DeletedAt, DeletedBy);
+        public UserProfile ToEntity()
+        {
+            var profile = UserProfile.Rehydrate(
+                Id, FirstName, LastName, AvatarUrl, Bio, CreatedAt, UpdatedAt, LockoutEnd,
+                LockedBy, LockReason, CreatedBy, UpdatedBy, DeletedAt, DeletedBy,
+                nameVersion: NameVersion);
+            profile.SetRowVersion(RowVersion);
+            return profile;
+        }
     }
 }

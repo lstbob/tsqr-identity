@@ -267,6 +267,9 @@ public sealed class EmailChangeEndpointTests(IdentityDatabaseFixture databaseFix
         public Task<bool> CreateAsync(UserProfile profile, CancellationToken ct = default) =>
             inner.CreateAsync(profile, ct);
 
+        public Task<TSQR.Common.Results.Result> SaveProfileAsync(UserProfile profile, CancellationToken ct = default) =>
+            inner.SaveProfileAsync(profile, ct);
+
         public Task<bool> ConfirmAccountAsync(UserProfile profile, CancellationToken ct = default) =>
             inner.ConfirmAccountAsync(profile, ct);
 
