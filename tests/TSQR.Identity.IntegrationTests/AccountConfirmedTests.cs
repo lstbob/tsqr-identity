@@ -85,6 +85,40 @@ public sealed class AccountConfirmedTests(IdentityDatabaseFixture fixture) : Int
         Assert.Equal(1, await InboxRowsAsync(confirmed.EventId));
     }
 
+    [Theory]
+    [InlineData("same")]
+    [InlineData("missing")]
+    [InlineData("invalid")]
+    [InlineData("foreign")]
+    public async Task A_registered_user_gets_email_version_1_and_keeps_the_registered_email(string eventEmail)
+    {
+        await using var factory = WithoutHostedConsumer();
+        var userId = Guid.NewGuid();
+        var registered = NewEmail();
+        var foreign = NewEmail();
+        await Db.ExecuteAsync(
+            "INSERT INTO user_profiles (Id, FirstName, LastName, Email, EmailVersion) VALUES (@id, 'Ada', 'Lovelace', @e, 0)",
+            ("id", userId), ("e", registered));
+        await Db.ExecuteAsync(
+            "INSERT INTO user_profiles (Id, Email, EmailVersion) VALUES (@id, @e, 1)",
+            ("id", Guid.NewGuid()), ("e", foreign));
+        var email = eventEmail switch
+        {
+            "same" => registered,
+            "missing" => null,
+            "invalid" => "not-an-email",
+            _ => foreign,
+        };
+
+        var outcome = await DeliverAsync(factory, new AccountConfirmed(userId, email, "Ada Lovelace"));
+
+        Assert.Equal(IntegrationEventConsumeOutcome.Ack, outcome);
+        var profile = await ProfileAsync(userId);
+        Assert.Equal(registered, profile!["Email"]);
+        Assert.Equal(1, profile["EmailVersion"]);
+        Assert.Equal("Ada", profile["FirstName"]);
+    }
+
     [Fact]
     public async Task A_suspension_during_the_handling_stays_in_place()
     {
@@ -288,6 +322,16 @@ public sealed class AccountConfirmedTests(IdentityDatabaseFixture fixture) : Int
     private sealed class InterceptingProfiles(IProfileRepository inner, Func<string, Task> afterRead)
         : IProfileRepository
     {
+        public Task<bool> TryRegisterAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<string>> GetExpiredRegistrationIdsAsync(
+            DateTime cutoff, int limit, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DeleteExpiredRegistrationAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         public Task<TSQR.Common.Results.Result> SaveEmailAsync(TSQR.Identity.Domain.Entities.UserProfile profile, CancellationToken ct = default) =>
             throw new NotSupportedException();
 

@@ -15,4 +15,6 @@ public interface IEmailSender
     Task SendEmailChangedNoticeAsync(string oldEmail, CancellationToken ct = default);
 
     Task SendEmailChangeRejectedNoticeAsync(string toEmail, CancellationToken ct = default);
+
+    Task SendAccountExistsNoticeAsync(string toEmail, CancellationToken ct = default);
 }

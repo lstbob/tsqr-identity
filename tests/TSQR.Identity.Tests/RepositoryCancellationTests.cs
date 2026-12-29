@@ -56,6 +56,32 @@ public class RepositoryCancellationTests
         Assert.Contains("UpdatedAt = EXCLUDED.UpdatedAt", connection.LastSql);
     }
 
+    [Fact]
+    public async Task ProfileRepository_RegistrationMethods_ForwardCancellationToken()
+    {
+        var connection = new RecordingSqlConnection();
+        var repository = new ProfileRepository(new FakeSqlUnitOfWork(connection));
+        using var cts = new CancellationTokenSource();
+
+        await repository.TryRegisterAsync(Pending(), cts.Token);
+        Assert.Equal(cts.Token, connection.LastToken);
+        Assert.Contains("ON CONFLICT DO NOTHING", connection.LastSql);
+
+        connection.Reset();
+        await repository.GetExpiredRegistrationIdsAsync(DateTime.UtcNow, 10, cts.Token);
+        Assert.Equal(cts.Token, connection.LastToken);
+
+        connection.Reset();
+        await repository.DeleteExpiredRegistrationAsync(Pending(), cts.Token);
+        Assert.Equal(cts.Token, connection.LastToken);
+    }
+
+    private static UserProfile Pending()
+    {
+        var email = TSQR.Identity.Domain.ValueObjects.Email.Create("pending@example.org", "Email").Value;
+        return UserProfile.Register("11111111-1111-1111-1111-111111111111", email, "Ada Lovelace", "11111111-1111-1111-1111-111111111111").Value;
+    }
+
     private static UserProfile NewProfile()
     {
         var result = UserProfile.Create("user-1", "Ada", "Lovelace");
@@ -67,6 +93,8 @@ public class RepositoryCancellationTests
     {
         public string LastSql { get; private set; } = string.Empty;
         public CancellationToken? LastToken { get; private set; }
+
+        public void Reset() => LastToken = null;
 
         public Task<IEnumerable<T>> QueryAsync<T>(
             string sql,

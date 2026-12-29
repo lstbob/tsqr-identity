@@ -25,4 +25,8 @@ public sealed class ScenarioState
     public string? NoticeText { get; set; }
 
     public bool AdminEmailChanged { get; set; }
+
+    public int? FreshAnswerStatus { get; set; }
+
+    public string? FreshAnswerBody { get; set; }
 }

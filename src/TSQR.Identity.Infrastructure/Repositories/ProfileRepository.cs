@@ -74,6 +74,70 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
         return affected == 1;
     }
 
+    public async Task<bool> TryRegisterAsync(UserProfile profile, CancellationToken ct = default)
+    {
+        var affected = await uow.Connection.ExecuteAsync(
+            @"INSERT INTO user_profiles
+                  (Id, FirstName, LastName, AvatarUrl, Bio, CreatedAt, UpdatedAt, LockoutEnd,
+                   CreatedBy, UpdatedBy, LockedBy, LockReason, Email, EmailVersion)
+              VALUES
+                  (@Id::uuid, @FirstName, @LastName, @AvatarUrl, @Bio, @CreatedAt, @UpdatedAt, @LockoutEnd,
+                   @CreatedBy, @UpdatedBy, @LockedBy, @LockReason, @Email, @EmailVersion)
+              ON CONFLICT DO NOTHING",
+            new
+            {
+                Id = profile.Id.Value,
+                profile.FirstName,
+                profile.LastName,
+                profile.AvatarUrl,
+                profile.Bio,
+                profile.CreatedAt,
+                profile.UpdatedAt,
+                profile.LockoutEnd,
+                profile.CreatedBy,
+                profile.UpdatedBy,
+                profile.LockedBy,
+                profile.LockReason,
+                profile.Email,
+                profile.EmailVersion,
+            },
+            ct);
+        return affected == 1;
+    }
+
+    public async Task<IReadOnlyList<string>> GetExpiredRegistrationIdsAsync(
+        DateTime cutoff, int limit, CancellationToken ct = default)
+    {
+        var ids = await uow.Connection.QueryAsync<string>(
+            "SELECT Id::text FROM user_profiles " +
+            "WHERE DeletedAt IS NULL AND Email IS NOT NULL AND EmailVersion = 0 AND CreatedAt < @Cutoff " +
+            "ORDER BY CreatedAt LIMIT @Limit",
+            new { Cutoff = cutoff, Limit = limit },
+            ct);
+        return ids.ToList();
+    }
+
+    public async Task<bool> DeleteExpiredRegistrationAsync(UserProfile profile, CancellationToken ct = default)
+    {
+        var affected = await uow.Connection.ExecuteAsync(
+            @"UPDATE user_profiles SET DeletedAt = @DeletedAt, DeletedBy = @DeletedBy,
+              Email = NULL, FirstName = NULL, LastName = NULL,
+              UpdatedAt = @UpdatedAt, UpdatedBy = @UpdatedBy
+              WHERE Id = @Id::uuid AND DeletedAt IS NULL AND EmailVersion = 0
+              AND xmin::text::bigint = @RowVersion",
+            new
+            {
+                Id = profile.Id.Value,
+                profile.DeletedAt,
+                profile.DeletedBy,
+                profile.UpdatedAt,
+                profile.UpdatedBy,
+                profile.RowVersion,
+            },
+            ct);
+        return affected == 1;
+    }
+
     public async Task<bool> ConfirmAccountAsync(UserProfile profile, CancellationToken ct = default)
     {
         var affected = await uow.Connection.ExecuteAsync(

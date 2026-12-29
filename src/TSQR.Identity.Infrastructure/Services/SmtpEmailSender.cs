@@ -55,6 +55,20 @@ public sealed class SmtpEmailSender(
             "Email change rejected notice",
             ct);
 
+    public Task SendAccountExistsNoticeAsync(string toEmail, CancellationToken ct = default) =>
+        SendAsync(
+            toEmail,
+            "Your TownsSquare account already exists",
+            """
+            Someone asked to register a TownsSquare account with this email address.
+            An account with this address exists already.
+
+            To use it, sign in, or choose "Forgot password" on the sign-in page.
+            If the request was not yours, ignore this message.
+            """,
+            "Account exists notice",
+            ct);
+
     private async Task SendAsync(string to, string subject, string body, string kind, CancellationToken ct)
     {
         using var message = new MailMessage
