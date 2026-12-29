@@ -31,6 +31,9 @@ builder.Services.AddIdentityMessaging(builder.Configuration);
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddRegisterRateLimit(builder.Configuration);
 builder.Services.AddHostedService<RegistrationExpiryService>();
+builder.Services.AddSingleton<AccountExistsNoticeQueue>();
+builder.Services.AddSingleton<IAccountExistsNotices>(sp => sp.GetRequiredService<AccountExistsNoticeQueue>());
+builder.Services.AddHostedService<AccountExistsNoticeService>();
 
 var app = builder.Build();
 

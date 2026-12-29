@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using TSQR.Common.Errors;
+using TSQR.Identity.Application.Abstractions;
 using TSQR.Identity.Application.Commands.Registration;
 using TSQR.Identity.Application.IntegrationEvents;
 using TSQR.Identity.Domain.Entities;
@@ -12,11 +13,11 @@ public class RegisterUserCommandHandlerTests
 {
     private readonly FakeRegistrationProfiles _profiles = new();
     private readonly FakeCrossDomainEventBus _bus = new();
-    private readonly FakeEmailSender _sender = new();
+    private readonly FakeNotices _notices = new();
     private readonly FakeUnitOfWork _uow = new();
     private readonly RecordingLogger<RegisterUserCommandHandler> _logger = new();
 
-    private RegisterUserCommandHandler Handler() => new(_profiles, _bus, _sender, _uow, _logger);
+    private RegisterUserCommandHandler Handler() => new(_profiles, _bus, _notices, _uow, _logger);
 
     private static UserProfile Holder(string id, string email, int version, TimeSpan age) =>
         UserProfile.Rehydrate(
@@ -54,7 +55,7 @@ public class RegisterUserCommandHandlerTests
         Assert.Equal("new.person@example.org", published.Email);
         Assert.Equal("Ada Lovelace", published.FullName);
         Assert.Equal(1, _uow.SaveCount);
-        Assert.Empty(_sender.AccountExistsNotices);
+        Assert.Empty(_notices.Items);
     }
 
     [Fact]
@@ -66,14 +67,14 @@ public class RegisterUserCommandHandlerTests
     }
 
     [Fact]
-    public async Task A_known_confirmed_address_gets_an_account_exists_notice_and_nothing_is_stored()
+    public async Task A_known_address_enqueues_a_notice_and_nothing_is_stored()
     {
-        SeedConfirmed("known@example.org");
+        var holderId = SeedConfirmed("known@example.org");
 
         var result = await Handler().ExecuteAsync(new RegisterUserCommand("known@example.org", "Grace Hopper"));
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("known@example.org", Assert.Single(_sender.AccountExistsNotices));
+        Assert.Equal((holderId, "known@example.org"), Assert.Single(_notices.Items));
         Assert.Null(_profiles.Registered);
         Assert.Empty(_bus.Published);
         Assert.Equal(0, _uow.SaveCount);
@@ -82,52 +83,25 @@ public class RegisterUserCommandHandlerTests
     [Fact]
     public async Task The_notice_goes_to_the_normalised_address()
     {
-        SeedConfirmed("known@example.org");
+        var holderId = SeedConfirmed("known@example.org");
 
         await Handler().ExecuteAsync(new RegisterUserCommand("  KNOWN@Example.org ", "Grace Hopper"));
 
-        Assert.Equal("known@example.org", Assert.Single(_sender.AccountExistsNotices));
+        Assert.Equal((holderId, "known@example.org"), Assert.Single(_notices.Items));
     }
 
     [Fact]
-    public async Task An_address_of_an_unconfirmed_user_gets_nothing()
+    public async Task An_address_of_an_unconfirmed_user_takes_the_same_path_and_stores_nothing()
     {
-        SeedPending("pending@example.org");
+        var holderId = SeedPending("pending@example.org");
 
         var result = await Handler().ExecuteAsync(new RegisterUserCommand("pending@example.org", "Alan Turing"));
 
         Assert.True(result.IsSuccess);
-        Assert.Empty(_sender.AccountExistsNotices);
+        Assert.Equal((holderId, "pending@example.org"), Assert.Single(_notices.Items));
         Assert.Null(_profiles.Registered);
         Assert.Empty(_bus.Published);
         Assert.Equal(0, _uow.SaveCount);
-    }
-
-    [Fact]
-    public async Task A_failing_account_exists_notice_does_not_change_the_result_and_the_log_names_only_the_user_id()
-    {
-        var holderId = SeedConfirmed("known@example.org");
-        _sender.ThrowOnNotice = true;
-
-        var result = await Handler().ExecuteAsync(new RegisterUserCommand("known@example.org", "Grace Hopper"));
-
-        Assert.True(result.IsSuccess);
-        var warning = Assert.Single(_logger.Entries, e => e.Level == LogLevel.Warning).Text;
-        Assert.Contains(holderId, warning);
-        Assert.DoesNotContain(_logger.Entries, e => e.Text.Contains("known@example.org"));
-        Assert.DoesNotContain(_logger.Entries, e => e.Text.Contains("Grace") || e.Text.Contains("Hopper"));
-        Assert.Empty(_bus.Published);
-        Assert.Equal(0, _uow.SaveCount);
-    }
-
-    [Fact]
-    public async Task A_cancelled_notice_is_not_swallowed()
-    {
-        SeedConfirmed("known@example.org");
-        _sender.CancelOnNotice = true;
-
-        await Assert.ThrowsAsync<OperationCanceledException>(
-            () => Handler().ExecuteAsync(new RegisterUserCommand("known@example.org", "Grace Hopper")));
     }
 
     [Fact]
@@ -140,7 +114,7 @@ public class RegisterUserCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Empty(_bus.Published);
         Assert.Equal(0, _uow.SaveCount);
-        Assert.Empty(_sender.AccountExistsNotices);
+        Assert.Empty(_notices.Items);
     }
 
     [Theory]
@@ -161,7 +135,7 @@ public class RegisterUserCommandHandlerTests
         Assert.Equal(0, _profiles.Calls);
         Assert.Empty(_bus.Published);
         Assert.Equal(0, _uow.SaveCount);
-        Assert.Empty(_sender.AccountExistsNotices);
+        Assert.Empty(_notices.Items);
     }
 
     [Fact]
@@ -195,6 +169,13 @@ public class RegisterUserCommandHandlerTests
 
         Assert.DoesNotContain(members, m => m.Contains("Password", StringComparison.OrdinalIgnoreCase));
         await Task.CompletedTask;
+    }
+
+    private sealed class FakeNotices : IAccountExistsNotices
+    {
+        public List<(string HolderId, string Email)> Items { get; } = [];
+
+        public void Enqueue(string holderId, string email) => Items.Add((holderId, email));
     }
 
     internal sealed class FakeRegistrationProfiles : IProfileRepository

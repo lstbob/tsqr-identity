@@ -10,7 +10,7 @@ public record RegisterUserCommand(string? Email, string? FullName);
 public class RegisterUserCommandHandler(
     IProfileRepository profiles,
     ICrossDomainEventBus bus,
-    IEmailSender emailSender,
+    IAccountExistsNotices notices,
     IUnitOfWork uow,
     ILogger<RegisterUserCommandHandler> logger) : IInteractor<RegisterUserCommand, Result>
 {
@@ -32,7 +32,7 @@ public class RegisterUserCommandHandler(
         var holderId = await profiles.FindEmailHolderAsync(email.Value, userId, ct);
         if (holderId is not null)
         {
-            await NotifyHolderAsync(holderId, email.Value, ct);
+            notices.Enqueue(holderId, email.Value);
             return Result.Success();
         }
 
@@ -47,21 +47,5 @@ public class RegisterUserCommandHandler(
 
         logger.LogInformation("User {UserId} registered.", userId);
         return Result.Success();
-    }
-
-    private async Task NotifyHolderAsync(string holderId, string email, CancellationToken ct)
-    {
-        var holder = await profiles.GetByIdAsync(holderId, ct);
-        if (holder is null || !holder.HasConfirmedEmail)
-            return;
-
-        try
-        {
-            await emailSender.SendAccountExistsNoticeAsync(email, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning("The account exists notice for user {UserId} could not be sent.", holderId);
-        }
     }
 }

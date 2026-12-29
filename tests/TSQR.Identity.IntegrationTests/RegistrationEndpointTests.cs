@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -8,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using TSQR.Common.Interactors;
 using TSQR.Common.Results;
+using TSQR.Identity.Api.Registration;
 using TSQR.Identity.Application.Abstractions;
 using TSQR.Identity.Application.Commands.Registration;
 using TSQR.Identity.Application.IntegrationEvents;
@@ -35,6 +38,7 @@ public sealed class RegistrationEndpointTests(IdentityDatabaseFixture fixture) :
                                              || d.ImplementationType?.Assembly.GetName().Name!.StartsWith("TSQR") == true))
                              .ToList())
                     services.Remove(hosted);
+                services.AddHostedService<AccountExistsNoticeService>();
                 services.AddSingleton<IEmailSender>(_mail);
             });
         });
@@ -128,22 +132,43 @@ public sealed class RegistrationEndpointTests(IdentityDatabaseFixture fixture) :
         Assert.Equal(1, await RegisteredOutboxAsync(fresh));
         Assert.Equal(0, await RegisteredOutboxAsync(pending));
         Assert.Equal(0, await RegisteredOutboxAsync(known));
-        Assert.Equal(known, Assert.Single(_mail.AccountExistsNotices));
+        Assert.Equal(known, await _mail.NextNoticeAsync());
+        Assert.Empty(_mail.AccountExistsNotices);
     }
 
     [Fact]
-    public async Task A_failing_account_exists_notice_still_answers_202()
+    public async Task The_answer_does_not_wait_for_the_account_exists_notice()
     {
         await using var factory = Factory();
         using var client = factory.CreateClient();
         var known = Address();
         await SeedAsync(known, 1, 100);
-        _mail.Throw = true;
+        var release = new TaskCompletionSource();
+        _mail.Gate = release.Task;
 
-        var response = await RegisterAsync(client, known, "Grace Hopper");
+        var response = await RegisterAsync(client, known, "Grace Hopper").WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        Assert.Equal(string.Empty, await response.Content.ReadAsStringAsync());
+        Assert.Empty(_mail.AccountExistsNotices);
+        release.SetResult();
+        Assert.Equal(known, await _mail.NextNoticeAsync());
+    }
+
+    [Fact]
+    public async Task A_failed_account_exists_notice_does_not_stop_the_next_one()
+    {
+        await using var factory = Factory();
+        using var client = factory.CreateClient();
+        var first = Address();
+        var second = Address();
+        await SeedAsync(first, 1, 100);
+        await SeedAsync(second, 1, 100);
+        _mail.FailFor = first;
+
+        Assert.Equal(HttpStatusCode.Accepted, (await RegisterAsync(client, first, "Grace Hopper")).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await RegisterAsync(client, second, "Grace Hopper")).StatusCode);
+
+        Assert.Equal(second, await _mail.NextNoticeAsync());
     }
 
     [Theory]
@@ -280,15 +305,26 @@ public sealed class RegistrationEndpointTests(IdentityDatabaseFixture fixture) :
 
     private sealed class CapturingSender : IEmailSender
     {
-        public bool Throw { get; set; }
-        public List<string> AccountExistsNotices { get; } = [];
+        private readonly Channel<string> _sent = Channel.CreateUnbounded<string>();
 
-        public Task SendAccountExistsNoticeAsync(string toEmail, CancellationToken ct = default)
+        public string? FailFor { get; set; }
+        public Task Gate { get; set; } = Task.CompletedTask;
+        public ConcurrentQueue<string> AccountExistsNotices { get; } = new();
+
+        public async Task<string> NextNoticeAsync()
         {
-            if (Throw)
+            await _sent.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.True(AccountExistsNotices.TryDequeue(out var address));
+            return address;
+        }
+
+        public async Task SendAccountExistsNoticeAsync(string toEmail, CancellationToken ct = default)
+        {
+            await Gate.WaitAsync(ct);
+            if (toEmail == FailFor)
                 throw new InvalidOperationException("SMTP is down.");
-            AccountExistsNotices.Add(toEmail);
-            return Task.CompletedTask;
+            AccountExistsNotices.Enqueue(toEmail);
+            _sent.Writer.TryWrite(toEmail);
         }
 
         public Task SendEmailChangeConfirmationAsync(
