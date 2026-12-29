@@ -17,14 +17,15 @@ using TSQR.Identity.Domain.Repositories;
 namespace TSQR.Identity.IntegrationTests;
 
 [Collection(IdentityCollection.Name)]
-public sealed class EmailChangeEndpointTests(IdentityDatabaseFixture fixture) : IntegrationTestBase(fixture)
+public sealed class EmailChangeEndpointTests(IdentityDatabaseFixture databaseFixture) : IntegrationTestBase(databaseFixture)
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
+    private readonly IdentityDatabaseFixture _fixture = databaseFixture;
     private readonly CapturingEmailSender _mail = new();
 
     private WebApplicationFactory<Program> Factory(Action<IServiceCollection>? configure = null) =>
-        fixture.Api.WithWebHostBuilder(builder =>
+        _fixture.Api.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("RabbitMq:Host", "broker.invalid");
             builder.UseSetting("RabbitMq:User", "dummy-user");
