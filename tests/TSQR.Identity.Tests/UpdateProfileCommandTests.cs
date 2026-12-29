@@ -55,6 +55,16 @@ public class UpdateProfileCommandTests
 
     private sealed class RecordingProfileRepository : IProfileRepository
     {
+        public Task<bool> TryRegisterAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<string>> GetExpiredRegistrationIdsAsync(
+            DateTime cutoff, int limit, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DeleteExpiredRegistrationAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         public Task<TSQR.Common.Results.Result> SaveEmailAsync(TSQR.Identity.Domain.Entities.UserProfile profile, CancellationToken ct = default) =>
             throw new NotSupportedException();
 

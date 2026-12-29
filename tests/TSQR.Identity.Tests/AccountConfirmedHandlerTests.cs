@@ -175,8 +175,38 @@ public class AccountConfirmedHandlerTests
         Assert.DoesNotContain("ada@example.org", error.Message);
     }
 
+    [Theory]
+    [InlineData("pending@example.org", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    [InlineData("not-an-email", false)]
+    [InlineData("taken@example.org", true)]
+    public async Task A_pending_registration_is_confirmed_and_keeps_its_registered_email(string? eventEmail, bool heldByAnother)
+    {
+        Store("Ada", "Lovelace", "pending@example.org", 0);
+        if (heldByAnother)
+            _profiles.EmailHolder = Guid.NewGuid().ToString();
+
+        await HandleAsync(eventEmail, "Ada Lovelace");
+
+        var confirmed = Assert.IsType<UserProfile>(_profiles.Confirmed);
+        Assert.Equal("pending@example.org", confirmed.Email);
+        Assert.Equal(1, confirmed.EmailVersion);
+        Assert.Null(_profiles.Created);
+    }
+
     private sealed class FakeProfiles : IProfileRepository
     {
+        public Task<bool> TryRegisterAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<string>> GetExpiredRegistrationIdsAsync(
+            DateTime cutoff, int limit, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DeleteExpiredRegistrationAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         public Task<TSQR.Common.Results.Result> SaveEmailAsync(TSQR.Identity.Domain.Entities.UserProfile profile, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
