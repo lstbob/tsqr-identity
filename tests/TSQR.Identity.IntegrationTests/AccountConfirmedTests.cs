@@ -288,6 +288,9 @@ public sealed class AccountConfirmedTests(IdentityDatabaseFixture fixture) : Int
     private sealed class InterceptingProfiles(IProfileRepository inner, Func<string, Task> afterRead)
         : IProfileRepository
     {
+        public Task<TSQR.Common.Results.Result> SaveEmailAsync(TSQR.Identity.Domain.Entities.UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         private bool _wasMissing;
 
         public async Task<UserProfile?> GetByIdAsync(string userId, CancellationToken ct = default)

@@ -11,4 +11,8 @@ public interface IEmailSender
         string token,
         DateTime expiresAt,
         CancellationToken ct = default);
+
+    Task SendEmailChangedNoticeAsync(string oldEmail, CancellationToken ct = default);
+
+    Task SendEmailChangeRejectedNoticeAsync(string toEmail, CancellationToken ct = default);
 }

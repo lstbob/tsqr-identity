@@ -1,4 +1,7 @@
+using Microsoft.Extensions.Logging;
+using TSQR.Common.Messaging;
 using TSQR.Identity.Application.Abstractions;
+using TSQR.Identity.Application.IntegrationEvents;
 using TSQR.Identity.Application.Security;
 
 namespace TSQR.Identity.Application.Commands.Profile;
@@ -6,21 +9,20 @@ namespace TSQR.Identity.Application.Commands.Profile;
 public record ChangeEmailCommand(
     string UserId,
     string NewEmail,
-    string Token,
-    string AccessToken);
+    string Token);
 
 public class ChangeEmailCommandHandler(
     IPendingEmailChangeRepository pendingChanges,
-    IAutheoEmailClient autheo,
-    IUnitOfWork uow) : IInteractor<ChangeEmailCommand, Result>
+    IProfileRepository profiles,
+    ICrossDomainEventBus bus,
+    IEmailSender emailSender,
+    IUnitOfWork uow,
+    ILogger<ChangeEmailCommandHandler> logger) : IInteractor<ChangeEmailCommand, Result>
 {
     public async Task<Result> ExecuteAsync(ChangeEmailCommand command, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(command.UserId))
             return new ValidationError("UserId", "A user id is required.");
-
-        if (string.IsNullOrWhiteSpace(command.AccessToken))
-            return new ValidationError("AccessToken", "Authentication is required.");
 
         var emailResult = Email.Create(command.NewEmail, "NewEmail");
         if (emailResult.IsFailure)
@@ -49,19 +51,45 @@ public class ChangeEmailCommandHandler(
         if (pending.IsExpired(DateTime.UtcNow))
             return new ValidationError("Token", "This email change request has expired.");
 
-        // autheo owns Users.Email. The client exchanges the identity-scoped
-        // token for an autheo-scoped one before calling autheo, preserving the
-        // caller's subject and claims across the service boundary.
-        var update = await autheo.ChangeEmailAsync(command.AccessToken, pending.NewEmail, ct);
-        if (update.IsFailure)
-            return update;
+        var profile = await profiles.GetByIdAsync(command.UserId, ct);
+        if (profile is null)
+            return new NotFoundError("UserId", "Profile not found.");
 
-        var confirmResult = pending.Confirm();
+        if (await profiles.FindEmailHolderAsync(pending.NewEmail, command.UserId, ct) is not null)
+            return new ValidationError("NewEmail", "This email is already in use.");
+
+        var oldEmail = profile.Email;
+
+        var confirmResult = pending.Confirm(oldEmail);
         if (confirmResult.IsFailure)
             return confirmResult;
 
-        await pendingChanges.UpdateAsync(pending, ct);
+        var changeResult = profile.ChangeEmail(emailResult.Value, command.UserId);
+        if (changeResult.IsFailure)
+            return changeResult;
+
+        var saved = await profiles.SaveEmailAsync(profile, ct);
+        if (saved.IsFailure)
+            return saved;
+
+        if (!await pendingChanges.UpdateAsync(pending, ct))
+            return new ConflictError("PendingEmailChange", "The email change was already confirmed.");
+
+        await bus.PublishAsync(
+            new UserEmailChanged(Guid.Parse(command.UserId), profile.Email!, profile.EmailVersion), ct);
         await uow.SaveChangesAsync(ct);
+
+        if (oldEmail is not null)
+        {
+            try
+            {
+                await emailSender.SendEmailChangedNoticeAsync(oldEmail, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning("The email changed notice for user {UserId} could not be sent.", command.UserId);
+            }
+        }
 
         return Result.Success();
     }

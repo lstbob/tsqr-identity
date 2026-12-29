@@ -1,5 +1,6 @@
 using TSQR.Common.Errors;
 using TSQR.Identity.Domain.Entities;
+using TSQR.Identity.Domain.ValueObjects;
 
 namespace TSQR.Identity.Tests;
 
@@ -234,5 +235,102 @@ public class UserProfileDomainTests
             createdBy: "creator-1");
         Assert.True(result.IsSuccess);
         return result.Value;
+    }
+
+    private static UserProfile WithEmail(string? email, int version) =>
+        UserProfile.Rehydrate(
+            "user-1", "Ada", "Lovelace", null, null, DateTime.UtcNow, DateTime.UtcNow,
+            null, null, null, null, null, null, null, email, version);
+
+    [Fact]
+    public void ChangeEmail_StoresTheNewEmailAndRaisesTheVersionByOne()
+    {
+        var profile = WithEmail("old@example.org", 1);
+        var before = DateTime.UtcNow;
+
+        var result = profile.ChangeEmail(Email.Create("New@Example.org").Value, "user-1");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("new@example.org", profile.Email);
+        Assert.Equal(2, profile.EmailVersion);
+        Assert.Equal("user-1", profile.UpdatedBy);
+        Assert.True(profile.UpdatedAt >= before);
+    }
+
+    [Fact]
+    public void ChangeEmail_FromAProfileWithoutEmailGivesVersionOne()
+    {
+        var profile = WithEmail(null, 0);
+
+        Assert.True(profile.ChangeEmail(Email.Create("new@example.org").Value, "user-1").IsSuccess);
+
+        Assert.Equal(1, profile.EmailVersion);
+    }
+
+    [Fact]
+    public void ChangeEmail_ToTheCurrentEmailReturnsAValidationErrorAndChangesNothing()
+    {
+        var profile = WithEmail("old@example.org", 1);
+
+        var result = profile.ChangeEmail(Email.Create("OLD@example.org").Value, "user-1");
+
+        Assert.True(result.IsFailure);
+        Assert.IsType<ValidationError>(result.Error);
+        Assert.Equal("old@example.org", profile.Email);
+        Assert.Equal(1, profile.EmailVersion);
+    }
+
+    [Fact]
+    public void RestoreEmail_WithTheCurrentEmailAndVersionRestoresThePreviousEmailAndRaisesTheVersion()
+    {
+        var profile = WithEmail("new@example.org", 2);
+
+        var result = profile.RestoreEmail("New@Example.org", 2, "old@example.org", "tsqr-autheo");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("old@example.org", profile.Email);
+        Assert.Equal(3, profile.EmailVersion);
+        Assert.Equal("tsqr-autheo", profile.UpdatedBy);
+    }
+
+    [Fact]
+    public void RestoreEmail_WithoutAPreviousEmailClearsTheEmailAndRaisesTheVersion()
+    {
+        var profile = WithEmail("new@example.org", 1);
+
+        var result = profile.RestoreEmail("new@example.org", 1, null, "tsqr-autheo");
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(profile.Email);
+        Assert.Equal(2, profile.EmailVersion);
+    }
+
+    [Theory]
+    [InlineData("new@example.org", 1)]
+    [InlineData("new@example.org", 3)]
+    [InlineData("other@example.org", 2)]
+    public void RestoreEmail_WithAStaleVersionOrAnotherEmailFailsAndChangesNothing(string email, int version)
+    {
+        var profile = WithEmail("new@example.org", 2);
+
+        var result = profile.RestoreEmail(email, version, "old@example.org", "tsqr-autheo");
+
+        Assert.True(result.IsFailure);
+        Assert.IsType<DomainError>(result.Error);
+        Assert.Equal("new@example.org", profile.Email);
+        Assert.Equal(2, profile.EmailVersion);
+    }
+
+    [Fact]
+    public void ConfirmAccount_AfterARestoreWithoutAPreviousEmailStoresTheEmailWithANewerVersion()
+    {
+        var profile = WithEmail("new@example.org", 1);
+        Assert.True(profile.RestoreEmail("new@example.org", 1, null, "tsqr-autheo").IsSuccess);
+
+        var changed = profile.ConfirmAccount(Email.Create("old@example.org").Value, null, "tsqr-autheo");
+
+        Assert.True(changed);
+        Assert.Equal("old@example.org", profile.Email);
+        Assert.Equal(3, profile.EmailVersion);
     }
 }

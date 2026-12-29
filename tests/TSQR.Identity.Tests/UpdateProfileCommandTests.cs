@@ -49,6 +49,9 @@ public class UpdateProfileCommandTests
 
     private sealed class RecordingProfileRepository : IProfileRepository
     {
+        public Task<TSQR.Common.Results.Result> SaveEmailAsync(TSQR.Identity.Domain.Entities.UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         public int GetByIdCalls { get; private set; }
         public int UpsertCalls { get; private set; }
         public UserProfile? Upserted { get; private set; }

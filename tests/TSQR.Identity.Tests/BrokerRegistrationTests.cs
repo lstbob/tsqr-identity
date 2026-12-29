@@ -36,6 +36,9 @@ public class BrokerRegistrationTests
             d.ServiceType == typeof(IIntegrationEventHandler<AccountConfirmed>)
             && d.ImplementationType == typeof(AccountConfirmedHandler));
         Assert.Contains(services, d =>
+            d.ServiceType == typeof(IIntegrationEventHandler<UserEmailChangeRejected>)
+            && d.ImplementationType == typeof(UserEmailChangeRejectedHandler));
+        Assert.Contains(services, d =>
             d.ServiceType == typeof(IHostedService) && d.ImplementationFactory is not null);
         Assert.DoesNotContain(services, d =>
             d.ServiceType == typeof(IHostedService)

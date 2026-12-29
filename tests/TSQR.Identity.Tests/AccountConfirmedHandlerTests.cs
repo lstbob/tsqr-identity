@@ -177,6 +177,9 @@ public class AccountConfirmedHandlerTests
 
     private sealed class FakeProfiles : IProfileRepository
     {
+        public Task<TSQR.Common.Results.Result> SaveEmailAsync(TSQR.Identity.Domain.Entities.UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         public UserProfile? Stored { get; set; }
         public UserProfile? Created { get; private set; }
         public UserProfile? Confirmed { get; private set; }

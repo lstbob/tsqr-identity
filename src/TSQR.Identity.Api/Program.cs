@@ -17,12 +17,10 @@ builder.AddTsqrApiDefaults(options =>
 var connectionString = builder.Configuration.GetConnectionString("IdentityDb")
     ?? throw new InvalidOperationException("Connection string 'IdentityDb' not found.");
 
-var autheoOptions = builder.Configuration.GetSection("Autheo").Get<AutheoOptions>()
-    ?? new AutheoOptions();
 var emailOptions = builder.Configuration.GetSection("Email").Get<EmailOptions>()
     ?? new EmailOptions();
 
-builder.Services.AddIdentityInfrastructure(connectionString, autheoOptions, emailOptions);
+builder.Services.AddIdentityInfrastructure(connectionString, emailOptions);
 builder.Services.AddApplicationFeatures();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
