@@ -9,26 +9,30 @@ namespace TSQR.Identity.Tests;
 public class UpdateProfileCommandTests
 {
     [Fact]
-    public async Task Execute_UpsertsProfileWithoutRead()
+    public async Task Execute_ReadsTheStoredProfileAndSavesTheChange()
     {
-        var profiles = new RecordingProfileRepository();
+        var userId = Guid.NewGuid().ToString();
+        var profiles = new RecordingProfileRepository
+        {
+            Stored = UserProfile.Rehydrate(
+                userId, "Ada", "Lovelace", null, null, DateTime.UtcNow, DateTime.UtcNow,
+                null, null, null, null, null, null, null),
+        };
         var uow = new RecordingUnitOfWork();
-        var handler = new UpdateProfileCommandHandler(profiles, uow, new TestCurrentUser("profile-owner"));
+        var handler = new UpdateProfileCommandHandler(
+            profiles, new EmailChangeTests.FakeCrossDomainEventBus(), uow,
+            new TestCurrentUser("profile-owner"),
+            new EmailChangeTests.RecordingLogger<UpdateProfileCommandHandler>());
 
         var result = await handler.ExecuteAsync(
-            new UpdateProfileCommand("user-1", "Ada", "Lovelace", "Mathematician"));
+            new UpdateProfileCommand(userId, "Ada", "Lovelace", "Mathematician"));
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(0, profiles.GetByIdCalls);
-        Assert.Equal(1, profiles.UpsertCalls);
+        Assert.Equal(1, profiles.GetByIdCalls);
+        Assert.Equal(1, profiles.SaveProfileCalls);
         Assert.Equal(1, uow.SaveCalls);
-
-        var profile = Assert.IsType<UserProfile>(profiles.Upserted);
-        Assert.Equal("user-1", profile.Id.ToString());
-        Assert.Equal("Ada", profile.FirstName);
-        Assert.Equal("Lovelace", profile.LastName);
-        Assert.Equal("Mathematician", profile.Bio);
-        Assert.Equal("profile-owner", profile.UpdatedBy);
+        Assert.Equal("Mathematician", profiles.Stored!.Bio);
+        Assert.Equal("profile-owner", profiles.Stored.UpdatedBy);
     }
 
     [Fact]
@@ -36,14 +40,16 @@ public class UpdateProfileCommandTests
     {
         var profiles = new RecordingProfileRepository();
         var uow = new RecordingUnitOfWork();
-        var handler = new UpdateProfileCommandHandler(profiles, uow, new TestCurrentUser());
+        var handler = new UpdateProfileCommandHandler(
+            profiles, new EmailChangeTests.FakeCrossDomainEventBus(), uow, new TestCurrentUser(),
+            new EmailChangeTests.RecordingLogger<UpdateProfileCommandHandler>());
 
         var result = await handler.ExecuteAsync(
             new UpdateProfileCommand(" ", "Ada", "Lovelace", null));
 
         Assert.True(result.IsFailure);
         Assert.IsType<ValidationError>(result.Error);
-        Assert.Equal(0, profiles.UpsertCalls);
+        Assert.Equal(0, profiles.SaveProfileCalls);
         Assert.Equal(0, uow.SaveCalls);
     }
 
@@ -54,12 +60,20 @@ public class UpdateProfileCommandTests
 
         public int GetByIdCalls { get; private set; }
         public int UpsertCalls { get; private set; }
-        public UserProfile? Upserted { get; private set; }
+        public int SaveProfileCalls { get; private set; }
+        public UserProfile? Stored { get; set; }
+
+        public Task<TSQR.Common.Results.Result> SaveProfileAsync(UserProfile profile, CancellationToken ct = default)
+        {
+            SaveProfileCalls++;
+            Stored = profile;
+            return Task.FromResult(TSQR.Common.Results.Result.Success());
+        }
 
         public Task<UserProfile?> GetByIdAsync(string userId, CancellationToken ct = default)
         {
             GetByIdCalls++;
-            return Task.FromResult<UserProfile?>(null);
+            return Task.FromResult(Stored);
         }
 
         public Task<bool> ExistsAsync(string userId, CancellationToken ct = default) =>
@@ -81,7 +95,6 @@ public class UpdateProfileCommandTests
         public Task UpsertAsync(UserProfile profile, CancellationToken ct = default)
         {
             UpsertCalls++;
-            Upserted = profile;
             return Task.CompletedTask;
         }
 

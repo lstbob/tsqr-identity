@@ -13,12 +13,12 @@ public class UserProfileCommandTests
     {
         var users = new RecordingUserAdminRepository();
         var uow = new RecordingUnitOfWork();
-        var handler = new UpdateUserCommandHandler(users, uow, new TestCurrentUser("admin-1"));
+        var handler = new UpdateUserCommandHandler(users, new EmailChangeTests.FakeCrossDomainEventBus(), uow, new TestCurrentUser("admin-1"));
 
         var result = await handler.ExecuteAsync(new UpdateUserCommand("user-1", "Grace", "Hopper"));
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(1, users.UpdateCalls);
+        Assert.Equal(1, users.SaveNameCalls);
         Assert.Equal(1, uow.SaveCalls);
         Assert.Equal("Grace", users.User!.FirstName);
         Assert.Equal("Hopper", users.User.LastName);
@@ -30,14 +30,14 @@ public class UserProfileCommandTests
     {
         var users = new RecordingUserAdminRepository();
         var uow = new RecordingUnitOfWork();
-        var handler = new UpdateUserCommandHandler(users, uow, new TestCurrentUser());
+        var handler = new UpdateUserCommandHandler(users, new EmailChangeTests.FakeCrossDomainEventBus(), uow, new TestCurrentUser());
 
         var result = await handler.ExecuteAsync(new UpdateUserCommand("user-1", " ", "Hopper"));
 
         Assert.True(result.IsFailure);
         var error = Assert.IsType<ValidationError>(result.Error);
         Assert.Equal("FirstName", error.Code);
-        Assert.Equal(0, users.UpdateCalls);
+        Assert.Equal(0, users.SaveNameCalls);
         Assert.Equal(0, uow.SaveCalls);
     }
 
@@ -46,14 +46,14 @@ public class UserProfileCommandTests
     {
         var users = new RecordingUserAdminRepository();
         var uow = new RecordingUnitOfWork();
-        var handler = new UpdateUserCommandHandler(users, uow, new TestCurrentUser(null));
+        var handler = new UpdateUserCommandHandler(users, new EmailChangeTests.FakeCrossDomainEventBus(), uow, new TestCurrentUser(null));
 
         var result = await handler.ExecuteAsync(new UpdateUserCommand("user-1", "Grace", "Hopper"));
 
         Assert.True(result.IsFailure);
         var error = Assert.IsType<ValidationError>(result.Error);
         Assert.Equal("Actor", error.Code);
-        Assert.Equal(0, users.UpdateCalls);
+        Assert.Equal(0, users.SaveNameCalls);
         Assert.Equal(0, uow.SaveCalls);
     }
 
@@ -150,6 +150,13 @@ public class UserProfileCommandTests
     {
         public UserProfile? User { get; } = CreateUser();
         public int UpdateCalls { get; private set; }
+        public int SaveNameCalls { get; private set; }
+
+        public Task<TSQR.Common.Results.Result> SaveNameAsync(UserProfile user, CancellationToken ct = default)
+        {
+            SaveNameCalls++;
+            return Task.FromResult(TSQR.Common.Results.Result.Success());
+        }
 
         public Task<List<UserProfile>> GetAllAsync(CancellationToken ct = default) =>
             Task.FromResult(new List<UserProfile> { User! });

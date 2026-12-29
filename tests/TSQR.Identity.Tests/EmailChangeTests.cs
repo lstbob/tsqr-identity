@@ -442,6 +442,9 @@ public class EmailChangeTests
             return Task.FromResult(SaveEmailResult);
         }
 
+        public Task<Result> SaveProfileAsync(UserProfile profile, CancellationToken ct = default) =>
+            Task.FromResult(Result.Success());
+
         public Task<bool> ConfirmAccountAsync(UserProfile profile, CancellationToken ct = default) =>
             Task.FromResult(true);
 
