@@ -96,6 +96,34 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
         return affected == 1;
     }
 
+    public async Task<Result> SaveEmailAsync(UserProfile profile, CancellationToken ct = default)
+    {
+        try
+        {
+            var affected = await uow.Connection.ExecuteAsync(
+                @"UPDATE user_profiles SET Email = @Email, EmailVersion = @EmailVersion,
+                  UpdatedAt = @UpdatedAt, UpdatedBy = @UpdatedBy
+                  WHERE Id = @Id::uuid AND DeletedAt IS NULL AND xmin::text::bigint = @RowVersion",
+                new
+                {
+                    Id = profile.Id.Value,
+                    profile.Email,
+                    profile.EmailVersion,
+                    profile.UpdatedAt,
+                    profile.UpdatedBy,
+                    profile.RowVersion,
+                },
+                ct);
+            return affected == 1
+                ? Result.Success()
+                : new ConflictError("Profile", "The profile changed while the email was saved.");
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return new ValidationError("NewEmail", "This email is already in use.");
+        }
+    }
+
     public async Task UpsertAsync(UserProfile profile, CancellationToken ct = default)
     {
         await uow.Connection.ExecuteAsync(

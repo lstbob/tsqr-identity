@@ -1,7 +1,10 @@
+using Microsoft.Extensions.Logging;
 using TSQR.Common.Errors;
+using TSQR.Common.Messaging;
 using TSQR.Common.Results;
 using TSQR.Identity.Application.Abstractions;
 using TSQR.Identity.Application.Commands.Profile;
+using TSQR.Identity.Application.IntegrationEvents;
 using TSQR.Identity.Application.Security;
 using TSQR.Identity.Domain;
 using TSQR.Identity.Domain.Entities;
@@ -101,119 +104,155 @@ public class EmailChangeTests
     }
 
     [Fact]
-    public async Task ChangeEmail_ValidToken_UpdatesAutheoAndConfirms()
+    public async Task ChangeEmail_ValidToken_StoresEmailAndPublishesOneEventBeforeTheCommit()
     {
-        var token = EmailChangeToken.Generate();
-        var pendingRepo = new FakePendingEmailChangeRepository();
-        var pending = AddPending(pendingRepo, token);
-        var autheo = new FakeAutheoEmailClient();
-        var handler = new ChangeEmailCommandHandler(
-            pendingRepo, autheo, new FakeUnitOfWork());
+        var f = new ConfirmFixture();
 
-        var result = await handler.ExecuteAsync(new ChangeEmailCommand(
-            "user-1", "new@example.com", token, "access-token"));
+        var result = await f.ConfirmAsync();
 
         Assert.True(result.IsSuccess);
-        Assert.True(pending.IsConfirmed);
-        Assert.Equal(1, autheo.CallCount);
-        Assert.Equal("access-token", autheo.AccessToken);
-        Assert.Equal("new@example.com", autheo.NewEmail);
+        Assert.True(f.Pending.IsConfirmed);
+        Assert.Equal("old@example.org", f.Pending.PreviousEmail);
+        Assert.Equal("new@example.com", f.Profile.Email);
+        Assert.Equal(2, f.Profile.EmailVersion);
+        var published = Assert.IsType<UserEmailChanged>(Assert.Single(f.Bus.Published));
+        Assert.Equal(f.UserGuid, published.UserId);
+        Assert.Equal("new@example.com", published.NewEmail);
+        Assert.Equal(2, published.EmailVersion);
+        Assert.Equal(["saveEmail", "updatePending", "publish", "commit", "notice"], f.Journal);
     }
 
     [Fact]
-    public async Task ChangeEmail_ExpiredToken_DoesNotCallAutheo()
+    public async Task ChangeEmail_ValidToken_SendsTheNoticeToTheOldAddressAfterTheCommit()
     {
-        var token = EmailChangeToken.Generate();
-        var pendingRepo = new FakePendingEmailChangeRepository();
-        var pending = AddPending(
-            pendingRepo,
-            token,
-            expiresAt: DateTime.UtcNow.AddMinutes(-1),
-            createdAt: DateTime.UtcNow.AddHours(-2));
-        var autheo = new FakeAutheoEmailClient();
-        var handler = new ChangeEmailCommandHandler(
-            pendingRepo, autheo, new FakeUnitOfWork());
+        var f = new ConfirmFixture();
 
-        var result = await handler.ExecuteAsync(new ChangeEmailCommand(
-            "user-1", "new@example.com", token, "access-token"));
+        await f.ConfirmAsync();
+
+        Assert.Equal("old@example.org", Assert.Single(f.Sender.ChangedNotices));
+        Assert.Equal("commit", f.Journal[^2]);
+        Assert.Equal("notice", f.Journal[^1]);
+    }
+
+    [Fact]
+    public async Task ChangeEmail_ProfileWithoutEmail_SendsNoNotice()
+    {
+        var f = new ConfirmFixture(oldEmail: null, version: 0);
+
+        var result = await f.ConfirmAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(f.Sender.ChangedNotices);
+        Assert.Null(f.Pending.PreviousEmail);
+        Assert.Equal(1, f.Profile.EmailVersion);
+        Assert.Equal(1, Assert.IsType<UserEmailChanged>(Assert.Single(f.Bus.Published)).EmailVersion);
+    }
+
+    [Fact]
+    public async Task ChangeEmail_FailedNotice_StillSucceeds()
+    {
+        var f = new ConfirmFixture();
+        f.Sender.ThrowOnNotice = true;
+
+        var result = await f.ConfirmAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("new@example.com", f.Profile.Email);
+        Assert.Single(f.Bus.Published);
+    }
+
+    [Fact]
+    public async Task ChangeEmail_EmailHeldByAnotherUser_ReturnsValidationErrorAndPublishesNothing()
+    {
+        var f = new ConfirmFixture();
+        f.Profiles.EmailHolder = Guid.NewGuid().ToString();
+
+        var result = await f.ConfirmAsync();
+
+        Assert.True(result.IsFailure);
+        Assert.IsType<ValidationError>(result.Error);
+        Assert.False(f.Pending.IsConfirmed);
+        Assert.Empty(f.Bus.Published);
+        Assert.Equal("old@example.org", f.Profile.Email);
+        Assert.Equal(1, f.Profile.EmailVersion);
+        Assert.Equal(0, f.Uow.SaveCount);
+    }
+
+    [Fact]
+    public async Task ChangeEmail_SaveConflict_ReturnsConflictErrorAndPublishesNothing()
+    {
+        var f = new ConfirmFixture();
+        f.Profiles.SaveEmailResult = Result.Failure(new ConflictError("Profile", "The profile changed."));
+
+        var result = await f.ConfirmAsync();
+
+        Assert.True(result.IsFailure);
+        Assert.IsType<ConflictError>(result.Error);
+        Assert.Empty(f.Bus.Published);
+        Assert.Equal(0, f.Uow.SaveCount);
+    }
+
+    [Fact]
+    public async Task ChangeEmail_PendingChangeAlreadyUpdated_ReturnsConflictErrorAndPublishesNothing()
+    {
+        var f = new ConfirmFixture();
+        f.PendingRepo.UpdateResult = false;
+
+        var result = await f.ConfirmAsync();
+
+        Assert.IsType<ConflictError>(result.Error);
+        Assert.Empty(f.Bus.Published);
+        Assert.Equal(0, f.Uow.SaveCount);
+    }
+
+    [Fact]
+    public async Task ChangeEmail_ExpiredToken_PublishesNothing()
+    {
+        var f = new ConfirmFixture(expired: true);
+
+        var result = await f.ConfirmAsync();
 
         Assert.True(result.IsFailure);
         Assert.Equal("Token", result.Error.Code);
-        Assert.False(pending.IsConfirmed);
-        Assert.Equal(0, autheo.CallCount);
+        Assert.False(f.Pending.IsConfirmed);
+        Assert.Empty(f.Bus.Published);
+        Assert.Equal("old@example.org", f.Profile.Email);
     }
 
     [Fact]
     public async Task ChangeEmail_WrongUser_RejectsToken()
     {
-        var token = EmailChangeToken.Generate();
-        var pendingRepo = new FakePendingEmailChangeRepository();
-        AddPending(pendingRepo, token);
-        var autheo = new FakeAutheoEmailClient();
-        var handler = new ChangeEmailCommandHandler(
-            pendingRepo, autheo, new FakeUnitOfWork());
+        var f = new ConfirmFixture();
 
-        var result = await handler.ExecuteAsync(new ChangeEmailCommand(
-            "user-2", "new@example.com", token, "access-token"));
+        var result = await f.Handler.ExecuteAsync(new ChangeEmailCommand(
+            Guid.NewGuid().ToString(), "new@example.com", f.Token));
 
         Assert.True(result.IsFailure);
-        Assert.Equal(0, autheo.CallCount);
+        Assert.Empty(f.Bus.Published);
     }
 
     [Fact]
     public async Task ChangeEmail_WrongEmail_RejectsToken()
     {
-        var token = EmailChangeToken.Generate();
-        var pendingRepo = new FakePendingEmailChangeRepository();
-        AddPending(pendingRepo, token);
-        var autheo = new FakeAutheoEmailClient();
-        var handler = new ChangeEmailCommandHandler(
-            pendingRepo, autheo, new FakeUnitOfWork());
+        var f = new ConfirmFixture();
 
-        var result = await handler.ExecuteAsync(new ChangeEmailCommand(
-            "user-1", "different@example.com", token, "access-token"));
+        var result = await f.Handler.ExecuteAsync(new ChangeEmailCommand(
+            f.UserId, "different@example.com", f.Token));
 
         Assert.True(result.IsFailure);
-        Assert.Equal(0, autheo.CallCount);
+        Assert.Empty(f.Bus.Published);
     }
 
     [Fact]
-    public async Task ChangeEmail_AutheoFailure_LeavesRequestUnconfirmed()
+    public async Task ChangeEmail_AlreadyConfirmed_RejectsReplayAndPublishesNothing()
     {
-        var token = EmailChangeToken.Generate();
-        var pendingRepo = new FakePendingEmailChangeRepository();
-        var pending = AddPending(pendingRepo, token);
-        var autheo = new FakeAutheoEmailClient
-        {
-            NextResult = new ValidationError("Email", "That email address is already in use."),
-        };
-        var handler = new ChangeEmailCommandHandler(
-            pendingRepo, autheo, new FakeUnitOfWork());
+        var f = new ConfirmFixture();
+        Assert.True(f.Pending.Confirm("old@example.org").IsSuccess);
 
-        var result = await handler.ExecuteAsync(new ChangeEmailCommand(
-            "user-1", "new@example.com", token, "access-token"));
+        var result = await f.ConfirmAsync();
 
         Assert.True(result.IsFailure);
-        Assert.False(pending.IsConfirmed);
-        Assert.Equal(1, autheo.CallCount);
-    }
-
-    [Fact]
-    public async Task ChangeEmail_AlreadyConfirmed_RejectsReplay()
-    {
-        var token = EmailChangeToken.Generate();
-        var pendingRepo = new FakePendingEmailChangeRepository();
-        var pending = AddPending(pendingRepo, token);
-        Assert.True(pending.Confirm().IsSuccess);
-        var autheo = new FakeAutheoEmailClient();
-        var handler = new ChangeEmailCommandHandler(
-            pendingRepo, autheo, new FakeUnitOfWork());
-
-        var result = await handler.ExecuteAsync(new ChangeEmailCommand(
-            "user-1", "new@example.com", token, "access-token"));
-
-        Assert.True(result.IsFailure);
-        Assert.Equal(0, autheo.CallCount);
+        Assert.Empty(f.Bus.Published);
     }
 
     [Fact]
@@ -237,7 +276,8 @@ public class EmailChangeTests
         var expires = created.AddHours(1);
 
         var pending = PendingEmailChange.Rehydrate(
-            "pending-1", "user-1", "not-an-email", "hash", expires, created, true);
+            "pending-1", "user-1", "not-an-email", "hash", expires, created, true,
+            previousEmail: "prev@example.org");
 
         Assert.Equal("pending-1", pending.Id);
         Assert.Equal("user-1", pending.UserId);
@@ -246,10 +286,11 @@ public class EmailChangeTests
         Assert.Equal(expires, pending.ExpiresAt);
         Assert.Equal(created, pending.CreatedAt);
         Assert.True(pending.IsConfirmed);
+        Assert.Equal("prev@example.org", pending.PreviousEmail);
         Assert.True(pending.IsExpired(DateTime.UtcNow));
     }
 
-    private static PendingEmailChange AddPending(
+    internal static PendingEmailChange AddPending(
         FakePendingEmailChangeRepository repo,
         string token,
         string userId = "user-1",
@@ -268,9 +309,67 @@ public class EmailChangeTests
         return pending;
     }
 
-    private sealed class FakePendingEmailChangeRepository : IPendingEmailChangeRepository
+    internal sealed class ConfirmFixture
     {
+        public List<string> Journal { get; } = [];
+        public string UserId { get; } = Guid.NewGuid().ToString();
+        public string NewEmail { get; }
+        public Guid UserGuid => Guid.Parse(UserId);
+        public string Token { get; } = EmailChangeToken.Generate();
+        public FakePendingEmailChangeRepository PendingRepo { get; }
+        public FakeProfileRepository Profiles { get; }
+        public FakeCrossDomainEventBus Bus { get; }
+        public FakeEmailSender Sender { get; }
+        public FakeUnitOfWork Uow { get; }
+        public RecordingLogger<ChangeEmailCommandHandler> Logger { get; } = new();
+        public PendingEmailChange Pending { get; }
+        public UserProfile Profile => Profiles.Created!;
+        public ChangeEmailCommandHandler Handler { get; }
+
+        public ConfirmFixture(string? oldEmail = "old@example.org", int version = 1, bool expired = false, string newEmail = "new@example.com")
+        {
+            NewEmail = newEmail;
+            PendingRepo = new FakePendingEmailChangeRepository { Journal = Journal };
+            Profiles = new FakeProfileRepository { Journal = Journal };
+            Bus = new FakeCrossDomainEventBus { Journal = Journal };
+            Sender = new FakeEmailSender { Journal = Journal };
+            Uow = new FakeUnitOfWork { Journal = Journal };
+            Profiles.Seed(UserProfile.Rehydrate(
+                UserId, "Ada", "Lovelace", null, null, DateTime.UtcNow, DateTime.UtcNow,
+                null, null, null, null, null, null, null, oldEmail, version));
+            Pending = AddPending(
+                PendingRepo,
+                Token,
+                UserId,
+                newEmail,
+                expired ? DateTime.UtcNow.AddMinutes(-1) : null,
+                expired ? DateTime.UtcNow.AddHours(-2) : null);
+            Handler = new ChangeEmailCommandHandler(PendingRepo, Profiles, Bus, Sender, Uow, Logger);
+        }
+
+        public Task<Result> ConfirmAsync() =>
+            Handler.ExecuteAsync(new ChangeEmailCommand(UserId, NewEmail, Token));
+    }
+
+    internal sealed class FakeCrossDomainEventBus : ICrossDomainEventBus
+    {
+        public List<string> Journal { get; init; } = [];
+        public List<object> Published { get; } = [];
+
+        public Task PublishAsync<TEvent>(TEvent integrationEvent, CancellationToken cancellationToken = default)
+            where TEvent : class, IIntegrationEvent
+        {
+            Journal.Add("publish");
+            Published.Add(integrationEvent);
+            return Task.CompletedTask;
+        }
+    }
+
+    internal sealed class FakePendingEmailChangeRepository : IPendingEmailChangeRepository
+    {
+        public List<string> Journal { get; init; } = [];
         public List<PendingEmailChange> Items { get; } = [];
+        public bool UpdateResult { get; set; } = true;
 
         public Task AddAsync(PendingEmailChange change, CancellationToken ct = default)
         {
@@ -283,6 +382,13 @@ public class EmailChangeTests
             CancellationToken ct = default) =>
             Task.FromResult(Items.FirstOrDefault(x => x.TokenHash == tokenHash));
 
+        public Task<PendingEmailChange?> GetLatestConfirmedAsync(
+            string userId,
+            string email,
+            CancellationToken ct = default) =>
+            Task.FromResult(Items.LastOrDefault(x =>
+                x.UserId == userId && x.IsConfirmed && x.NewEmail == email));
+
         public Task DeleteUnconfirmedForUserAsync(
             string userId,
             CancellationToken ct = default)
@@ -291,34 +397,50 @@ public class EmailChangeTests
             return Task.CompletedTask;
         }
 
-        public Task UpdateAsync(PendingEmailChange change, CancellationToken ct = default)
+        public Task<bool> UpdateAsync(PendingEmailChange change, CancellationToken ct = default)
         {
-            var index = Items.FindIndex(x => x.Id == change.Id);
-            if (index >= 0)
-                Items[index] = change;
-            return Task.CompletedTask;
+            Journal.Add("updatePending");
+            return Task.FromResult(UpdateResult);
         }
     }
 
-    private sealed class FakeProfileRepository : IProfileRepository
+    internal sealed class FakeProfileRepository : IProfileRepository
     {
+        public List<string> Journal { get; init; } = [];
         public bool Exists { get; set; }
         public UserProfile? Created { get; private set; }
+        public string? EmailHolder { get; set; }
+        public bool Deleted { get; set; }
+        public Result SaveEmailResult { get; set; } = Result.Success();
+        public int SaveEmailCount { get; private set; }
+
+        public void Seed(UserProfile profile)
+        {
+            Created = profile;
+            Exists = true;
+        }
 
         public Task<UserProfile?> GetByIdAsync(
             string userId,
             CancellationToken ct = default) =>
-            Task.FromResult(Created);
+            Task.FromResult(Deleted ? null : Created);
 
         public Task<bool> ExistsAsync(string userId, CancellationToken ct = default) =>
             Task.FromResult(Exists);
 
         public Task<bool> IsDeletedAsync(string userId, CancellationToken ct = default) =>
-            Task.FromResult(false);
+            Task.FromResult(Deleted);
 
         public Task<string?> FindEmailHolderAsync(
             string email, string exceptUserId, CancellationToken ct = default) =>
-            Task.FromResult<string?>(null);
+            Task.FromResult(EmailHolder);
+
+        public Task<Result> SaveEmailAsync(UserProfile profile, CancellationToken ct = default)
+        {
+            Journal.Add("saveEmail");
+            SaveEmailCount++;
+            return Task.FromResult(SaveEmailResult);
+        }
 
         public Task<bool> ConfirmAccountAsync(UserProfile profile, CancellationToken ct = default) =>
             Task.FromResult(true);
@@ -341,12 +463,16 @@ public class EmailChangeTests
             Task.CompletedTask;
     }
 
-    private sealed class FakeEmailSender : IEmailSender
+    internal sealed class FakeEmailSender : IEmailSender
     {
+        public List<string> Journal { get; init; } = [];
         public string? Token { get; private set; }
         public string? NewEmail { get; private set; }
         public DateTime ExpiresAt { get; private set; }
         public bool ThrowOnSend { get; init; }
+        public bool ThrowOnNotice { get; set; }
+        public List<string> ChangedNotices { get; } = [];
+        public List<string> RejectedNotices { get; } = [];
 
         public Task SendEmailChangeConfirmationAsync(
             string newEmail,
@@ -362,35 +488,53 @@ public class EmailChangeTests
             ExpiresAt = expiresAt;
             return Task.CompletedTask;
         }
-    }
 
-    private sealed class FakeAutheoEmailClient : IAutheoEmailClient
-    {
-        public int CallCount { get; private set; }
-        public string? AccessToken { get; private set; }
-        public string? NewEmail { get; private set; }
-        public Result NextResult { get; init; } = Result.Success();
-
-        public Task<Result> ChangeEmailAsync(
-            string accessToken,
-            string newEmail,
-            CancellationToken ct = default)
+        public Task SendEmailChangedNoticeAsync(string oldEmail, CancellationToken ct = default)
         {
-            CallCount++;
-            AccessToken = accessToken;
-            NewEmail = newEmail;
-            return Task.FromResult(NextResult);
+            if (ThrowOnNotice)
+                throw new InvalidOperationException("SMTP is down.");
+            Journal.Add("notice");
+            ChangedNotices.Add(oldEmail);
+            return Task.CompletedTask;
+        }
+
+        public Task SendEmailChangeRejectedNoticeAsync(string toEmail, CancellationToken ct = default)
+        {
+            if (ThrowOnNotice)
+                throw new InvalidOperationException("SMTP is down.");
+            Journal.Add("rejectedNotice");
+            RejectedNotices.Add(toEmail);
+            return Task.CompletedTask;
         }
     }
 
-    private sealed class FakeUnitOfWork : IUnitOfWork
+    internal sealed class FakeUnitOfWork : IUnitOfWork
     {
+        public List<string> Journal { get; init; } = [];
         public int SaveCount { get; private set; }
 
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
             SaveCount++;
+            Journal.Add("commit");
             return Task.FromResult(0);
+        }
+    }
+
+    internal sealed class RecordingLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Text)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            var text = formatter(state, exception);
+            Entries.Add((logLevel, exception is null ? text : text + " " + exception));
         }
     }
 }

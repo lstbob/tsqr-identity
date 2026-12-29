@@ -47,6 +47,23 @@ public sealed class ConfigurationSecretsTests
     }
 
     [Fact]
+    public void No_appsettings_file_under_src_has_an_autheo_section_or_a_service_credential()
+    {
+        var files = AppSettingsFiles();
+        Assert.NotEmpty(files);
+
+        var offenders = files
+            .SelectMany(file => ConfigurationEntries(file).Select(entry => (file, entry.Path)))
+            .Where(item => item.Path.Split(':').Any(segment =>
+                segment.Equals("Autheo", StringComparison.OrdinalIgnoreCase)
+                || segment.Equals("ServiceCredential", StringComparison.OrdinalIgnoreCase)))
+            .Select(item => $"{Path.GetRelativePath(RepositoryRoot, item.file)} ({item.Path})")
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
     public void The_burned_identity_jwt_key_does_not_appear_under_src()
     {
         var files = SourceFiles().ToList();

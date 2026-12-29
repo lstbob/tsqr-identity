@@ -35,6 +35,18 @@ public sealed class LoggingEmailSender(
         return Task.CompletedTask;
     }
 
+    public Task SendEmailChangedNoticeAsync(string oldEmail, CancellationToken ct = default)
+    {
+        logger.LogWarning("Email delivery is not configured. The email changed notice was not sent.");
+        return Task.CompletedTask;
+    }
+
+    public Task SendEmailChangeRejectedNoticeAsync(string toEmail, CancellationToken ct = default)
+    {
+        logger.LogWarning("Email delivery is not configured. The email change rejected notice was not sent.");
+        return Task.CompletedTask;
+    }
+
     private string BuildConfirmationUrl(string newEmail, string token)
     {
         var baseUrl = options.ConfirmationUrl;

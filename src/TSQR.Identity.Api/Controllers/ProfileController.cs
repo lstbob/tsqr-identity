@@ -75,11 +75,8 @@ public sealed class ProfileController : ControllerBase
         var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         if (userId is null) return Unauthorized();
 
-        var accessToken = GetAccessToken();
-        if (accessToken is null) return Unauthorized();
-
         var result = await _changeEmail.ExecuteAsync(
-            new ChangeEmailCommand(userId, request.NewEmail, request.Token, accessToken), ct);
+            new ChangeEmailCommand(userId, request.NewEmail, request.Token), ct);
         if (!result.IsSuccess)
             return ToErrorResult(result.Error);
 
@@ -171,22 +168,12 @@ public sealed class ProfileController : ControllerBase
     [AllowAnonymous]
     public ActionResult GetAvatarWithInvalidId(string userId) => NotFound();
 
-    private string? GetAccessToken()
-    {
-        const string prefix = "Bearer ";
-        var header = Request.Headers["Authorization"].ToString();
-        if (!header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            return null;
-
-        var token = header[prefix.Length..].Trim();
-        return token.Length == 0 ? null : token;
-    }
-
     private ActionResult ToErrorResult(Error error)
     {
         return error switch
         {
             NotFoundError err => NotFound(new ErrorResponse(err.Code, err.Message)),
+            ConflictError err => Conflict(new ErrorResponse(err.Code, err.Message)),
             _ => BadRequest(new ErrorResponse(error.Code, error.Message)),
         };
     }

@@ -13,6 +13,14 @@ public sealed class DbProbe(string connectionString)
         return value is null or DBNull ? default : (T)value;
     }
 
+    public async Task<int> ExecuteAsync(string sql, params (string Name, object? Value)[] args)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = Command(connection, sql, args);
+        return await command.ExecuteNonQueryAsync();
+    }
+
     public async Task<IReadOnlyDictionary<string, object?>?> RowAsync(
         string sql,
         params (string Name, object? Value)[] args)
