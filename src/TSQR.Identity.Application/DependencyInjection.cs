@@ -18,7 +18,7 @@ public static class DependencyInjection
         services.AddScoped<IInteractor<ChangeEmailCommand, Result>, ChangeEmailCommandHandler>();
 
         services.AddScoped<IInteractor<RegisterUserCommand, Result>, RegisterUserCommandHandler>();
-        services.AddScoped<IInteractor<SendAccountExistsNoticeCommand, Result>, SendAccountExistsNoticeCommandHandler>();
+        services.AddScoped<IInteractor<HandleRepeatedRegistrationCommand, Result>, HandleRepeatedRegistrationCommandHandler>();
         services.AddScoped<IInteractor<ExpireRegistrationsCommand, Result<int>>, ExpireRegistrationsCommandHandler>();
 
         services.AddScoped<IInteractor<UpdateUserCommand, Result>, UpdateUserCommandHandler>();

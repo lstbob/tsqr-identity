@@ -38,7 +38,7 @@ public sealed class RegistrationEndpointTests(IdentityDatabaseFixture fixture) :
                                              || d.ImplementationType?.Assembly.GetName().Name!.StartsWith("TSQR") == true))
                              .ToList())
                     services.Remove(hosted);
-                services.AddHostedService<AccountExistsNoticeService>();
+                services.AddHostedService<RepeatedRegistrationService>();
                 services.AddSingleton<IEmailSender>(_mail);
             });
         });
@@ -130,10 +130,33 @@ public sealed class RegistrationEndpointTests(IdentityDatabaseFixture fixture) :
         Assert.Equal(1, await ProfilesWithAsync(pending));
         Assert.Equal(1, await ProfilesWithAsync(known));
         Assert.Equal(1, await RegisteredOutboxAsync(fresh));
-        Assert.Equal(0, await RegisteredOutboxAsync(pending));
         Assert.Equal(0, await RegisteredOutboxAsync(known));
         Assert.Equal(known, await _mail.NextNoticeAsync());
         Assert.Empty(_mail.AccountExistsNotices);
+        Assert.Equal(1, await RegisteredOutboxAsync(pending));
+    }
+
+    [Fact]
+    public async Task A_second_registration_of_a_pending_address_writes_the_event_again_for_the_same_user()
+    {
+        await using var factory = Factory();
+        using var client = factory.CreateClient();
+        var pending = Address();
+        var id = await SeedAsync(pending, 0, 3);
+
+        Assert.Equal(HttpStatusCode.Accepted, (await RegisterAsync(client, pending, "Other Name")).StatusCode);
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (await RegisteredOutboxAsync(pending) == 0 && DateTime.UtcNow < deadline)
+            await Task.Delay(50);
+        var payload = await Db.ScalarAsync<string>(
+            "SELECT Payload FROM OutboxMessages WHERE EventType LIKE '%UserRegistered%' AND Payload LIKE @p",
+            ("p", $"%{pending}%"));
+        var published = JsonSerializer.Deserialize<UserRegistered>(payload!, Web)!;
+        Assert.Equal(id, published.UserId);
+        Assert.Equal("Ada Lovelace", published.FullName);
+        Assert.Equal(DateTime.UtcNow.AddHours(-3), published.OccurredOn.ToUniversalTime(), TimeSpan.FromMinutes(5));
+        Assert.Equal(1, await ProfilesWithAsync(pending));
     }
 
     [Fact]
