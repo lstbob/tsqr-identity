@@ -206,6 +206,9 @@ public sealed class EmailChangeEndpointTests(IdentityDatabaseFixture databaseFix
 
     private sealed class CapturingEmailSender : IEmailSender
     {
+        public Task SendAccountExistsNoticeAsync(string toEmail, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
         public string? Token { get; set; }
         public List<string> ChangedNotices { get; } = [];
         public List<string> RejectedNotices { get; } = [];
@@ -233,6 +236,16 @@ public sealed class EmailChangeEndpointTests(IdentityDatabaseFixture databaseFix
     private sealed class BumpingProfiles(IProfileRepository inner, Func<string, Task> afterRead)
         : IProfileRepository
     {
+        public Task<bool> TryRegisterAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<string>> GetExpiredRegistrationIdsAsync(
+            DateTime cutoff, int limit, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DeleteExpiredRegistrationAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         public async Task<UserProfile?> GetByIdAsync(string userId, CancellationToken ct = default)
         {
             var profile = await inner.GetByIdAsync(userId, ct);
