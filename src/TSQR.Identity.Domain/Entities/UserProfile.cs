@@ -129,7 +129,7 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
             EmailVersion = emailVersion,
         };
 
-    public bool HasConfirmedEmail => EmailVersion > 0;
+    public bool HasConfirmedEmail => Email is not null && EmailVersion > 0;
 
     public bool ConfirmAccount(ValueObjects.Email? email, string? fullName, string confirmedBy)
     {
@@ -138,7 +138,7 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
         if (email is not null && !HasConfirmedEmail)
         {
             Email = email.Value;
-            EmailVersion = 1;
+            EmailVersion += 1;
             changed = true;
         }
 

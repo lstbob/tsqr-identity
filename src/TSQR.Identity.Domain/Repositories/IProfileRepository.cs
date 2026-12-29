@@ -10,8 +10,7 @@ public interface IProfileRepository
     Task<string?> FindEmailHolderAsync(string email, string exceptUserId, CancellationToken ct = default);
     Task<bool> CreateAsync(UserProfile profile, CancellationToken ct = default);
     Task<bool> ConfirmAccountAsync(UserProfile profile, CancellationToken ct = default);
-    Task<Result> SaveEmailAsync(UserProfile profile, CancellationToken ct = default) =>
-        Task.FromException<Result>(new NotSupportedException());
+    Task<Result> SaveEmailAsync(UserProfile profile, CancellationToken ct = default);
     Task UpsertAsync(UserProfile profile, CancellationToken ct = default);
     Task UpdateAsync(UserProfile profile, CancellationToken ct = default);
 }

@@ -320,4 +320,17 @@ public class UserProfileDomainTests
         Assert.Equal("new@example.org", profile.Email);
         Assert.Equal(2, profile.EmailVersion);
     }
+
+    [Fact]
+    public void ConfirmAccount_AfterARestoreWithoutAPreviousEmailStoresTheEmailWithANewerVersion()
+    {
+        var profile = WithEmail("new@example.org", 1);
+        Assert.True(profile.RestoreEmail("new@example.org", 1, null, "tsqr-autheo").IsSuccess);
+
+        var changed = profile.ConfirmAccount(Email.Create("old@example.org").Value, null, "tsqr-autheo");
+
+        Assert.True(changed);
+        Assert.Equal("old@example.org", profile.Email);
+        Assert.Equal(3, profile.EmailVersion);
+    }
 }

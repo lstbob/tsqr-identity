@@ -36,8 +36,8 @@ public sealed class SmtpEmailSender(
             The sign-in email of your TownsSquare account was changed. Sign-in with
             the new address works in a moment.
 
-            If you did not make this change, reset your password and contact
-            support at once.
+            If you did not make this change, contact support at once. A password
+            reset does not help, because its link goes to the new address.
             """,
             "Email changed notice",
             ct);
@@ -48,7 +48,7 @@ public sealed class SmtpEmailSender(
             "Your TownsSquare email change could not be completed",
             """
             The change of your TownsSquare sign-in email could not be completed.
-            Sign-in still uses this address.
+            Your sign-in email did not change.
 
             If you still want to change it, request the change again.
             """,
