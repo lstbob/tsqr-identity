@@ -103,6 +103,7 @@ public sealed class UsersController : ControllerBase
         return error switch
         {
             NotFoundError err => NotFound(new ErrorResponse(err.Code, err.Message)),
+            ConflictError err => Conflict(new ErrorResponse(err.Code, err.Message)),
             _ => BadRequest(new ErrorResponse(error.Code, error.Message)),
         };
     }

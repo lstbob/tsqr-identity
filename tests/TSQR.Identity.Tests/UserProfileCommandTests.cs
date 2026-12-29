@@ -8,21 +8,28 @@ namespace TSQR.Identity.Tests;
 
 public class UserProfileCommandTests
 {
+    private const string UserId = "3f2c1b7a-5d4e-4c8a-9b1f-6a7e8d9c0b12";
+
     [Fact]
     public async Task UpdateUser_ValidNames_UpdatesUserAndAuditFields()
     {
         var users = new RecordingUserAdminRepository();
         var uow = new RecordingUnitOfWork();
-        var handler = new UpdateUserCommandHandler(users, uow, new TestCurrentUser("admin-1"));
+        var bus = new EmailChangeTests.FakeCrossDomainEventBus();
+        var handler = new UpdateUserCommandHandler(users, bus, uow, new TestCurrentUser("admin-1"));
 
-        var result = await handler.ExecuteAsync(new UpdateUserCommand("user-1", "Grace", "Hopper"));
+        var result = await handler.ExecuteAsync(new UpdateUserCommand(UserId, "Grace", "Hopper"));
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(1, users.UpdateCalls);
+        Assert.Equal(1, users.SaveNameCalls);
         Assert.Equal(1, uow.SaveCalls);
         Assert.Equal("Grace", users.User!.FirstName);
         Assert.Equal("Hopper", users.User.LastName);
         Assert.Equal("admin-1", users.User.UpdatedBy);
+        var published = Assert.IsType<TSQR.Identity.Application.IntegrationEvents.UserNameChanged>(Assert.Single(bus.Published));
+        Assert.Equal(Guid.Parse(UserId), published.UserId);
+        Assert.Equal("Grace Hopper", published.FullName);
+        Assert.Equal(1, published.NameVersion);
     }
 
     [Fact]
@@ -30,14 +37,14 @@ public class UserProfileCommandTests
     {
         var users = new RecordingUserAdminRepository();
         var uow = new RecordingUnitOfWork();
-        var handler = new UpdateUserCommandHandler(users, uow, new TestCurrentUser());
+        var handler = new UpdateUserCommandHandler(users, new EmailChangeTests.FakeCrossDomainEventBus(), uow, new TestCurrentUser());
 
-        var result = await handler.ExecuteAsync(new UpdateUserCommand("user-1", " ", "Hopper"));
+        var result = await handler.ExecuteAsync(new UpdateUserCommand(UserId, " ", "Hopper"));
 
         Assert.True(result.IsFailure);
         var error = Assert.IsType<ValidationError>(result.Error);
         Assert.Equal("FirstName", error.Code);
-        Assert.Equal(0, users.UpdateCalls);
+        Assert.Equal(0, users.SaveNameCalls);
         Assert.Equal(0, uow.SaveCalls);
     }
 
@@ -46,14 +53,14 @@ public class UserProfileCommandTests
     {
         var users = new RecordingUserAdminRepository();
         var uow = new RecordingUnitOfWork();
-        var handler = new UpdateUserCommandHandler(users, uow, new TestCurrentUser(null));
+        var handler = new UpdateUserCommandHandler(users, new EmailChangeTests.FakeCrossDomainEventBus(), uow, new TestCurrentUser(null));
 
-        var result = await handler.ExecuteAsync(new UpdateUserCommand("user-1", "Grace", "Hopper"));
+        var result = await handler.ExecuteAsync(new UpdateUserCommand(UserId, "Grace", "Hopper"));
 
         Assert.True(result.IsFailure);
         var error = Assert.IsType<ValidationError>(result.Error);
         Assert.Equal("Actor", error.Code);
-        Assert.Equal(0, users.UpdateCalls);
+        Assert.Equal(0, users.SaveNameCalls);
         Assert.Equal(0, uow.SaveCalls);
     }
 
@@ -66,7 +73,7 @@ public class UserProfileCommandTests
         var until = DateTime.UtcNow.AddHours(1);
 
         var result = await handler.ExecuteAsync(
-            new SuspendUserCommand("user-1", until, "Repeated abuse"));
+            new SuspendUserCommand(UserId, until, "Repeated abuse"));
 
         Assert.True(result.IsSuccess);
         Assert.Equal(until, users.User!.LockoutEnd);
@@ -85,7 +92,7 @@ public class UserProfileCommandTests
         var handler = new SuspendUserCommandHandler(users, uow, new TestCurrentUser());
 
         var result = await handler.ExecuteAsync(
-            new SuspendUserCommand("user-1", DateTime.UtcNow.AddMinutes(-1), "Abuse"));
+            new SuspendUserCommand(UserId, DateTime.UtcNow.AddMinutes(-1), "Abuse"));
 
         Assert.True(result.IsFailure);
         var error = Assert.IsType<ValidationError>(result.Error);
@@ -103,7 +110,7 @@ public class UserProfileCommandTests
         var handler = new SuspendUserCommandHandler(users, uow, new TestCurrentUser(null));
 
         var result = await handler.ExecuteAsync(
-            new SuspendUserCommand("user-1", DateTime.UtcNow.AddHours(1), "Abuse"));
+            new SuspendUserCommand(UserId, DateTime.UtcNow.AddHours(1), "Abuse"));
 
         Assert.True(result.IsFailure);
         var error = Assert.IsType<ValidationError>(result.Error);
@@ -120,7 +127,7 @@ public class UserProfileCommandTests
         var uow = new RecordingUnitOfWork();
         var handler = new ReinstateUserCommandHandler(users, uow, new TestCurrentUser("admin-2"));
 
-        var result = await handler.ExecuteAsync(new ReinstateUserCommand("user-1"));
+        var result = await handler.ExecuteAsync(new ReinstateUserCommand(UserId));
 
         Assert.True(result.IsSuccess);
         Assert.Null(users.User.LockoutEnd);
@@ -137,7 +144,7 @@ public class UserProfileCommandTests
         var uow = new RecordingUnitOfWork();
         var handler = new ReinstateUserCommandHandler(users, uow, new TestCurrentUser());
 
-        var result = await handler.ExecuteAsync(new ReinstateUserCommand("user-1"));
+        var result = await handler.ExecuteAsync(new ReinstateUserCommand(UserId));
 
         Assert.True(result.IsFailure);
         var error = Assert.IsType<DomainError>(result.Error);
@@ -150,6 +157,13 @@ public class UserProfileCommandTests
     {
         public UserProfile? User { get; } = CreateUser();
         public int UpdateCalls { get; private set; }
+        public int SaveNameCalls { get; private set; }
+
+        public Task<TSQR.Common.Results.Result> SaveNameAsync(UserProfile user, CancellationToken ct = default)
+        {
+            SaveNameCalls++;
+            return Task.FromResult(TSQR.Common.Results.Result.Success());
+        }
 
         public Task<List<UserProfile>> GetAllAsync(CancellationToken ct = default) =>
             Task.FromResult(new List<UserProfile> { User! });
@@ -172,7 +186,7 @@ public class UserProfileCommandTests
         private static UserProfile CreateUser()
         {
             var result = UserProfile.Create(
-                "user-1",
+                UserId,
                 "Ada",
                 "Lovelace",
                 bio: "Mathematician",

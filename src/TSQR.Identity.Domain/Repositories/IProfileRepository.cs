@@ -14,6 +14,7 @@ public interface IProfileRepository
     Task<bool> DeleteExpiredRegistrationAsync(UserProfile profile, CancellationToken ct = default);
     Task<bool> ConfirmAccountAsync(UserProfile profile, CancellationToken ct = default);
     Task<Result> SaveEmailAsync(UserProfile profile, CancellationToken ct = default);
+    Task<Result> SaveProfileAsync(UserProfile profile, CancellationToken ct = default);
     Task UpsertAsync(UserProfile profile, CancellationToken ct = default);
     Task UpdateAsync(UserProfile profile, CancellationToken ct = default);
 }
