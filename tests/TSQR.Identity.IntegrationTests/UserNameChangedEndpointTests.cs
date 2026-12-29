@@ -255,6 +255,11 @@ public sealed class UserNameChangedEndpointTests(IdentityDatabaseFixture fixture
             inner.ConfirmAccountAsync(profile, ct);
         public Task<Result> SaveEmailAsync(UserProfile profile, CancellationToken ct = default) => inner.SaveEmailAsync(profile, ct);
         public Task<Result> SaveProfileAsync(UserProfile profile, CancellationToken ct = default) => inner.SaveProfileAsync(profile, ct);
+        public Task<bool> TryRegisterAsync(UserProfile profile, CancellationToken ct = default) => inner.TryRegisterAsync(profile, ct);
+        public Task<IReadOnlyList<string>> GetExpiredRegistrationIdsAsync(DateTime cutoff, int limit, CancellationToken ct = default) =>
+            inner.GetExpiredRegistrationIdsAsync(cutoff, limit, ct);
+        public Task<bool> DeleteExpiredRegistrationAsync(UserProfile profile, CancellationToken ct = default) =>
+            inner.DeleteExpiredRegistrationAsync(profile, ct);
         public Task UpsertAsync(UserProfile profile, CancellationToken ct = default) => inner.UpsertAsync(profile, ct);
         public Task UpdateAsync(UserProfile profile, CancellationToken ct = default) => inner.UpdateAsync(profile, ct);
     }

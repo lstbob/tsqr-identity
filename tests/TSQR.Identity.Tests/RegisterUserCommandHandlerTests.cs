@@ -224,6 +224,9 @@ public class RegisterUserCommandHandlerTests
         public Task<TSQR.Common.Results.Result> SaveEmailAsync(UserProfile profile, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
+        public Task<TSQR.Common.Results.Result> SaveProfileAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         public Task UpsertAsync(UserProfile profile, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
