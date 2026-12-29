@@ -10,7 +10,7 @@ public record RegisterUserCommand(string? Email, string? FullName);
 public class RegisterUserCommandHandler(
     IProfileRepository profiles,
     ICrossDomainEventBus bus,
-    IAccountExistsNotices notices,
+    IRepeatedRegistrations repeated,
     IUnitOfWork uow,
     ILogger<RegisterUserCommandHandler> logger) : IInteractor<RegisterUserCommand, Result>
 {
@@ -32,7 +32,7 @@ public class RegisterUserCommandHandler(
         var holderId = await profiles.FindEmailHolderAsync(email.Value, userId, ct);
         if (holderId is not null)
         {
-            notices.Enqueue(holderId, email.Value);
+            repeated.Enqueue(holderId, email.Value);
             return Result.Success();
         }
 

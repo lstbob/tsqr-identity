@@ -2,10 +2,10 @@ using TSQR.Identity.Application.Commands.Registration;
 
 namespace TSQR.Identity.Api.Registration;
 
-public sealed class AccountExistsNoticeService(
-    AccountExistsNoticeQueue queue,
+public sealed class RepeatedRegistrationService(
+    RepeatedRegistrationQueue queue,
     IServiceScopeFactory scopeFactory,
-    ILogger<AccountExistsNoticeService> logger) : BackgroundService
+    ILogger<RepeatedRegistrationService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -19,19 +19,19 @@ public sealed class AccountExistsNoticeService(
         }
     }
 
-    private async Task SendAsync(SendAccountExistsNoticeCommand command, CancellationToken ct)
+    private async Task SendAsync(HandleRepeatedRegistrationCommand command, CancellationToken ct)
     {
         try
         {
             using var scope = scopeFactory.CreateScope();
             var handler = scope.ServiceProvider
-                .GetRequiredService<IInteractor<SendAccountExistsNoticeCommand, Result>>();
+                .GetRequiredService<IInteractor<HandleRepeatedRegistrationCommand, Result>>();
             await handler.ExecuteAsync(command, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(
-                "The account exists notice for user {UserId} failed. {Error}", command.HolderId, ex.GetType().Name);
+                "The repeated registration of user {UserId} failed. {Error}", command.HolderId, ex.GetType().Name);
         }
     }
 }
