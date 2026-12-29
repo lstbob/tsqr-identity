@@ -406,6 +406,16 @@ public class EmailChangeTests
 
     internal sealed class FakeProfileRepository : IProfileRepository
     {
+        public Task<bool> TryRegisterAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<string>> GetExpiredRegistrationIdsAsync(
+            DateTime cutoff, int limit, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DeleteExpiredRegistrationAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
         public List<string> Journal { get; init; } = [];
         public bool Exists { get; set; }
         public UserProfile? Created { get; private set; }
@@ -465,6 +475,20 @@ public class EmailChangeTests
 
     internal sealed class FakeEmailSender : IEmailSender
     {
+        public List<string> AccountExistsNotices { get; } = [];
+        public bool CancelOnNotice { get; set; }
+
+        public Task SendAccountExistsNoticeAsync(string toEmail, CancellationToken ct = default)
+        {
+            if (CancelOnNotice)
+                throw new OperationCanceledException();
+            if (ThrowOnNotice)
+                throw new InvalidOperationException("SMTP is down.");
+            Journal.Add("accountExistsNotice");
+            AccountExistsNotices.Add(toEmail);
+            return Task.CompletedTask;
+        }
+
         public List<string> Journal { get; init; } = [];
         public string? Token { get; private set; }
         public string? NewEmail { get; private set; }
