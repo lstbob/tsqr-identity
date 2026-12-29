@@ -20,6 +20,9 @@ public class UpdateUserCommandHandler(
         if (string.IsNullOrWhiteSpace(actorId))
             return new ValidationError("Actor", "An authenticated user is required.");
 
+        if (!Guid.TryParse(command.UserId, out var userId))
+            return new NotFoundError(nameof(command.UserId), "User not found.");
+
         var user = await users.GetByIdAsync(command.UserId, ct);
         if (user is null)
             return new NotFoundError(nameof(command.UserId), "User not found.");
@@ -36,7 +39,7 @@ public class UpdateUserCommandHandler(
         if (saved.IsFailure)
             return saved;
 
-        if (user.NameVersion != previousVersion && Guid.TryParse(command.UserId, out var userId))
+        if (user.NameVersion != previousVersion)
             await bus.PublishAsync(
                 new UserNameChanged(userId, user.FullName!, user.NameVersion), ct);
 
