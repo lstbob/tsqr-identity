@@ -215,8 +215,6 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
         string? bio = null,
         string? updatedBy = null)
     {
-        var previousFullName = FullName;
-
         if (firstName is not null)
         {
             var firstNameResult = ValueObjects.PersonName.Create(firstName, nameof(FirstName));
@@ -231,23 +229,11 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
                 return lastNameResult.Error;
         }
 
-        if (firstName is not null)
-            FirstName = firstName;
-
-        if (lastName is not null)
-            LastName = lastName;
-
-        var newFullName = FullName;
-        if (newFullName is not null && !string.Equals(previousFullName, newFullName, StringComparison.Ordinal))
-            NameVersion += 1;
-
         if (bio is not null)
         {
             var bioResult = ValueObjects.Bio.Create(bio, nameof(Bio));
             if (bioResult.IsFailure)
                 return bioResult.Error;
-
-            Bio = bio;
         }
 
         if (updatedBy is not null)
@@ -255,9 +241,25 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
             var actorResult = updatedBy.Validate(nameof(UpdatedBy));
             if (actorResult.IsFailure)
                 return actorResult.Error;
-
-            UpdatedBy = updatedBy;
         }
+
+        var previousFullName = FullName;
+
+        if (firstName is not null)
+            FirstName = firstName;
+
+        if (lastName is not null)
+            LastName = lastName;
+
+        if (bio is not null)
+            Bio = bio;
+
+        if (updatedBy is not null)
+            UpdatedBy = updatedBy;
+
+        var newFullName = FullName;
+        if (newFullName is not null && !string.Equals(previousFullName, newFullName, StringComparison.Ordinal))
+            NameVersion += 1;
 
         UpdatedAt = DateTime.UtcNow;
         return Result.Success();

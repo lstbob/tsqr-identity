@@ -27,6 +27,9 @@ public class UpdateProfileCommandHandler(
         var isNew = profile is null;
         if (profile is null)
         {
+            if (await profiles.IsDeletedAsync(command.UserId, ct))
+                return new NotFoundError(nameof(command.UserId), "User not found.");
+
             var created = UserProfile.Create(command.UserId, createdBy: actorId);
             if (created.IsFailure)
                 return created.Error;
