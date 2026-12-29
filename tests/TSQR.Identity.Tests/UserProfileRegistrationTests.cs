@@ -151,6 +151,18 @@ public class UserProfileRegistrationTests
     }
 
     [Fact]
+    public void ConfirmAccount_with_a_different_valid_email_on_a_pending_registration_keeps_the_registered_email()
+    {
+        var profile = Rehydrated("a@example.org", 0, TimeSpan.FromHours(1));
+
+        var changed = profile.ConfirmAccount(Address("b@example.org"), null, "tsqr-autheo");
+
+        Assert.True(changed);
+        Assert.Equal("a@example.org", profile.Email);
+        Assert.Equal(1, profile.EmailVersion);
+    }
+
+    [Fact]
     public void ConfirmAccount_with_no_email_on_a_profile_without_an_email_changes_nothing()
     {
         var profile = Rehydrated(null, 0, TimeSpan.FromHours(1));
