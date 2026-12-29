@@ -177,12 +177,14 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
 
     public bool IsPendingRegistration => DeletedAt is null && Email is not null && EmailVersion == 0;
 
+    public bool IsRegistrationExpired(DateTime now) => now >= CreatedAt + RegistrationLifetime;
+
     public Result ExpireRegistration(DateTime now, string deletedBy)
     {
         if (!IsPendingRegistration)
             return new DomainError("RegistrationNotPending", "The profile is not a pending registration.");
 
-        if (now < CreatedAt + RegistrationLifetime)
+        if (!IsRegistrationExpired(now))
             return new DomainError("RegistrationNotExpired", "The registration has not expired yet.");
 
         DeletedAt = now;

@@ -13,11 +13,11 @@ public class RegisterUserCommandHandlerTests
 {
     private readonly FakeRegistrationProfiles _profiles = new();
     private readonly FakeCrossDomainEventBus _bus = new();
-    private readonly FakeNotices _notices = new();
+    private readonly FakeRepeatedRegistrations _repeated = new();
     private readonly FakeUnitOfWork _uow = new();
     private readonly RecordingLogger<RegisterUserCommandHandler> _logger = new();
 
-    private RegisterUserCommandHandler Handler() => new(_profiles, _bus, _notices, _uow, _logger);
+    private RegisterUserCommandHandler Handler() => new(_profiles, _bus, _repeated, _uow, _logger);
 
     private static UserProfile Holder(string id, string email, int version, TimeSpan age) =>
         UserProfile.Rehydrate(
@@ -55,7 +55,7 @@ public class RegisterUserCommandHandlerTests
         Assert.Equal("new.person@example.org", published.Email);
         Assert.Equal("Ada Lovelace", published.FullName);
         Assert.Equal(1, _uow.SaveCount);
-        Assert.Empty(_notices.Items);
+        Assert.Empty(_repeated.Items);
     }
 
     [Fact]
@@ -67,14 +67,14 @@ public class RegisterUserCommandHandlerTests
     }
 
     [Fact]
-    public async Task A_known_address_enqueues_a_notice_and_nothing_is_stored()
+    public async Task A_known_address_is_queued_and_nothing_is_stored()
     {
         var holderId = SeedConfirmed("known@example.org");
 
         var result = await Handler().ExecuteAsync(new RegisterUserCommand("known@example.org", "Grace Hopper"));
 
         Assert.True(result.IsSuccess);
-        Assert.Equal((holderId, "known@example.org"), Assert.Single(_notices.Items));
+        Assert.Equal((holderId, "known@example.org"), Assert.Single(_repeated.Items));
         Assert.Null(_profiles.Registered);
         Assert.Empty(_bus.Published);
         Assert.Equal(0, _uow.SaveCount);
@@ -87,7 +87,7 @@ public class RegisterUserCommandHandlerTests
 
         await Handler().ExecuteAsync(new RegisterUserCommand("  KNOWN@Example.org ", "Grace Hopper"));
 
-        Assert.Equal((holderId, "known@example.org"), Assert.Single(_notices.Items));
+        Assert.Equal((holderId, "known@example.org"), Assert.Single(_repeated.Items));
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class RegisterUserCommandHandlerTests
         var result = await Handler().ExecuteAsync(new RegisterUserCommand("pending@example.org", "Alan Turing"));
 
         Assert.True(result.IsSuccess);
-        Assert.Equal((holderId, "pending@example.org"), Assert.Single(_notices.Items));
+        Assert.Equal((holderId, "pending@example.org"), Assert.Single(_repeated.Items));
         Assert.Null(_profiles.Registered);
         Assert.Empty(_bus.Published);
         Assert.Equal(0, _uow.SaveCount);
@@ -114,7 +114,7 @@ public class RegisterUserCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Empty(_bus.Published);
         Assert.Equal(0, _uow.SaveCount);
-        Assert.Empty(_notices.Items);
+        Assert.Empty(_repeated.Items);
     }
 
     [Theory]
@@ -135,7 +135,7 @@ public class RegisterUserCommandHandlerTests
         Assert.Equal(0, _profiles.Calls);
         Assert.Empty(_bus.Published);
         Assert.Equal(0, _uow.SaveCount);
-        Assert.Empty(_notices.Items);
+        Assert.Empty(_repeated.Items);
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class RegisterUserCommandHandlerTests
         await Task.CompletedTask;
     }
 
-    private sealed class FakeNotices : IAccountExistsNotices
+    private sealed class FakeRepeatedRegistrations : IRepeatedRegistrations
     {
         public List<(string HolderId, string Email)> Items { get; } = [];
 
