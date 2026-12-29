@@ -73,6 +73,63 @@ public class RepositorySchemaTests
         Assert.DoesNotContain("DELETE FROM user_profiles", connection.LastSql);
     }
 
+    [Fact]
+    public async Task ProfileRepository_TryRegisterAsync_InsertsWithEmailAndConflictDoNothing()
+    {
+        var connection = new RecordingSqlConnection();
+        var repository = new ProfileRepository(new FakeSqlUnitOfWork(connection));
+
+        await repository.TryRegisterAsync(Pending());
+
+        Assert.Contains("INSERT INTO user_profiles", connection.LastSql);
+        Assert.Contains("Email", connection.LastSql);
+        Assert.Contains("EmailVersion", connection.LastSql);
+        Assert.Contains("ON CONFLICT DO NOTHING", connection.LastSql);
+        Assert.DoesNotContain("ON CONFLICT (Id)", connection.LastSql);
+        Assert.DoesNotContain("DO UPDATE", connection.LastSql);
+    }
+
+    [Fact]
+    public async Task ProfileRepository_GetExpiredRegistrationIdsAsync_FiltersPendingRowsAndLimits()
+    {
+        var connection = new RecordingSqlConnection();
+        var repository = new ProfileRepository(new FakeSqlUnitOfWork(connection));
+
+        await repository.GetExpiredRegistrationIdsAsync(DateTime.UtcNow, 10);
+
+        Assert.Contains("DeletedAt IS NULL", connection.LastSql);
+        Assert.Contains("Email IS NOT NULL", connection.LastSql);
+        Assert.Contains("EmailVersion = 0", connection.LastSql);
+        Assert.Contains("CreatedAt < @Cutoff", connection.LastSql);
+        Assert.Contains("LIMIT @Limit", connection.LastSql);
+        Assert.DoesNotContain("SELECT *", connection.LastSql);
+    }
+
+    [Fact]
+    public async Task ProfileRepository_DeleteExpiredRegistrationAsync_SoftDeletesWithRowVersionCheck()
+    {
+        var connection = new RecordingSqlConnection();
+        var repository = new ProfileRepository(new FakeSqlUnitOfWork(connection));
+
+        await repository.DeleteExpiredRegistrationAsync(Pending());
+
+        Assert.Contains("UPDATE user_profiles", connection.LastSql);
+        Assert.Contains("DeletedAt = @DeletedAt", connection.LastSql);
+        Assert.Contains("DeletedBy = @DeletedBy", connection.LastSql);
+        Assert.Contains("Email = NULL", connection.LastSql);
+        Assert.Contains("FirstName = NULL", connection.LastSql);
+        Assert.Contains("LastName = NULL", connection.LastSql);
+        Assert.Contains("EmailVersion = 0", connection.LastSql);
+        Assert.Contains("xmin", connection.LastSql);
+        Assert.DoesNotContain("DELETE FROM", connection.LastSql);
+    }
+
+    private static UserProfile Pending()
+    {
+        var email = TSQR.Identity.Domain.ValueObjects.Email.Create("pending@example.org", "Email").Value;
+        return UserProfile.Register("11111111-1111-1111-1111-111111111111", email, "Ada Lovelace", "11111111-1111-1111-1111-111111111111").Value;
+    }
+
     private sealed class RecordingSqlConnection : ISqlConnection
     {
         public string LastSql { get; private set; } = string.Empty;

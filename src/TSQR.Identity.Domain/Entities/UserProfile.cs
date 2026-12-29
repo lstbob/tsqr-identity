@@ -5,6 +5,7 @@ namespace TSQR.Identity.Domain.Entities;
 public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
 {
     public static readonly TimeSpan MaxLockoutDuration = TimeSpan.FromDays(365);
+    public static readonly TimeSpan RegistrationLifetime = TimeSpan.FromHours(24);
 
     public string? FirstName { get; private set; }
     public string? LastName { get; private set; }
@@ -94,6 +95,34 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
         };
     }
 
+    public static Result<UserProfile> Register(
+        string id,
+        ValueObjects.Email email,
+        string fullName,
+        string registeredBy)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            return new ValidationError(nameof(Id), "A user id is required.");
+
+        var (firstName, lastName) = SplitFullName(fullName);
+        if (firstName is null)
+            return new ValidationError("FullName", "A valid full name is required.");
+
+        var now = DateTime.UtcNow;
+
+        return new UserProfile(id)
+        {
+            FirstName = firstName,
+            LastName = lastName,
+            Email = email.Value,
+            EmailVersion = 0,
+            CreatedAt = now,
+            UpdatedAt = now,
+            CreatedBy = registeredBy,
+            UpdatedBy = registeredBy,
+        };
+    }
+
     public static UserProfile Rehydrate(
         string id,
         string? firstName,
@@ -131,11 +160,36 @@ public sealed class UserProfile : Entity<UserProfileId>, IAggregateRoot
 
     public bool HasConfirmedEmail => Email is not null && EmailVersion > 0;
 
+    public bool IsPendingRegistration => DeletedAt is null && Email is not null && EmailVersion == 0;
+
+    public Result ExpireRegistration(DateTime now, string deletedBy)
+    {
+        if (!IsPendingRegistration)
+            return new DomainError("RegistrationNotPending", "The profile is not a pending registration.");
+
+        if (now < CreatedAt + RegistrationLifetime)
+            return new DomainError("RegistrationNotExpired", "The registration has not expired yet.");
+
+        DeletedAt = now;
+        DeletedBy = deletedBy;
+        Email = null;
+        FirstName = null;
+        LastName = null;
+        UpdatedAt = now;
+        UpdatedBy = deletedBy;
+        return Result.Success();
+    }
+
     public bool ConfirmAccount(ValueObjects.Email? email, string? fullName, string confirmedBy)
     {
         var changed = false;
 
-        if (email is not null && !HasConfirmedEmail)
+        if (!HasConfirmedEmail && Email is not null && EmailVersion == 0)
+        {
+            EmailVersion = 1;
+            changed = true;
+        }
+        else if (email is not null && !HasConfirmedEmail)
         {
             Email = email.Value;
             EmailVersion += 1;
