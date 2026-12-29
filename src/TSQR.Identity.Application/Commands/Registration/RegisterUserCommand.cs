@@ -39,10 +39,7 @@ public class RegisterUserCommandHandler(
         if (!await profiles.TryRegisterAsync(profile, ct))
             return Result.Success();
 
-        var fullName = string.IsNullOrEmpty(profile.LastName)
-            ? profile.FirstName!
-            : $"{profile.FirstName} {profile.LastName}";
-        await bus.PublishAsync(new UserRegistered(Guid.Parse(userId), email.Value, fullName), ct);
+        await bus.PublishAsync(new UserRegistered(Guid.Parse(userId), email.Value, profile.FullName!), ct);
         await uow.SaveChangesAsync(ct);
 
         logger.LogInformation("User {UserId} registered.", userId);

@@ -265,12 +265,27 @@ public class UserNameChangedFeatureTests
             Guid.NewGuid().ToString(), first, last, null, null, DateTime.UtcNow, DateTime.UtcNow,
             null, null, null, null, null, null, null, nameVersion: version);
 
+    [Fact]
+    public async Task An_update_of_a_deleted_profile_returns_not_found_and_stores_nothing()
+    {
+        _profiles.Stored = null;
+        _profiles.Deleted = true;
+
+        var result = await UserUpdatesAsync("Augusta", null);
+
+        Assert.IsType<NotFoundError>(result.Error);
+        Assert.Null(_profiles.Created);
+        Assert.Empty(_bus.Published);
+        Assert.Empty(_journal);
+    }
+
     private sealed class FakeProfiles : IProfileRepository
     {
         public List<string> Journal { get; init; } = [];
         public UserProfile? Stored { get; set; }
         public UserProfile? Created { get; private set; }
         public UserProfile? Confirmed { get; private set; }
+        public bool Deleted { get; set; }
         public Result SaveResult { get; set; } = Result.Success();
         public int SaveCount { get; private set; }
 
@@ -301,12 +316,21 @@ public class UserNameChangedFeatureTests
             Task.FromResult(Stored is not null);
 
         public Task<bool> IsDeletedAsync(string userId, CancellationToken ct = default) =>
-            Task.FromResult(false);
+            Task.FromResult(Deleted);
 
         public Task<string?> FindEmailHolderAsync(string email, string exceptUserId, CancellationToken ct = default) =>
             Task.FromResult<string?>(null);
 
         public Task<Result> SaveEmailAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> TryRegisterAsync(UserProfile profile, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<string>> GetExpiredRegistrationIdsAsync(DateTime cutoff, int limit, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DeleteExpiredRegistrationAsync(UserProfile profile, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
         public Task UpsertAsync(UserProfile profile, CancellationToken ct = default) =>
