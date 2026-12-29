@@ -9,7 +9,7 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
     private const string ProfileColumns =
         "Id::text AS Id, FirstName, LastName, AvatarUrl, Bio, CreatedAt, UpdatedAt, LockoutEnd, " +
         "CreatedBy, UpdatedBy, LockedBy, LockReason, DeletedAt, DeletedBy, " +
-        "Email, EmailVersion, xmin::text::bigint AS RowVersion";
+        "Email, EmailVersion, NameVersion, xmin::text::bigint AS RowVersion";
 
     public async Task<UserProfile?> GetByIdAsync(string userId, CancellationToken ct = default)
     {
@@ -48,10 +48,10 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
         var affected = await uow.Connection.ExecuteAsync(
             @"INSERT INTO user_profiles
                   (Id, FirstName, LastName, AvatarUrl, Bio, CreatedAt, UpdatedAt, LockoutEnd,
-                   CreatedBy, UpdatedBy, LockedBy, LockReason, Email, EmailVersion)
+                   CreatedBy, UpdatedBy, LockedBy, LockReason, Email, EmailVersion, NameVersion)
               VALUES
                   (@Id::uuid, @FirstName, @LastName, @AvatarUrl, @Bio, @CreatedAt, @UpdatedAt, @LockoutEnd,
-                   @CreatedBy, @UpdatedBy, @LockedBy, @LockReason, @Email, @EmailVersion)
+                   @CreatedBy, @UpdatedBy, @LockedBy, @LockReason, @Email, @EmailVersion, @NameVersion)
               ON CONFLICT (Id) DO NOTHING",
             new
             {
@@ -69,6 +69,7 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
                 profile.LockReason,
                 profile.Email,
                 profile.EmailVersion,
+                profile.NameVersion,
             },
             ct);
         return affected == 1;
@@ -122,6 +123,29 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
         {
             return new ValidationError("NewEmail", "This email is already in use.");
         }
+    }
+
+    public async Task<Result> SaveProfileAsync(UserProfile profile, CancellationToken ct = default)
+    {
+        var affected = await uow.Connection.ExecuteAsync(
+            @"UPDATE user_profiles SET FirstName = @FirstName, LastName = @LastName, Bio = @Bio,
+              NameVersion = @NameVersion, UpdatedAt = @UpdatedAt, UpdatedBy = @UpdatedBy
+              WHERE Id = @Id::uuid AND DeletedAt IS NULL AND xmin::text::bigint = @RowVersion",
+            new
+            {
+                Id = profile.Id.Value,
+                profile.FirstName,
+                profile.LastName,
+                profile.Bio,
+                profile.NameVersion,
+                profile.UpdatedAt,
+                profile.UpdatedBy,
+                profile.RowVersion,
+            },
+            ct);
+        return affected == 1
+            ? Result.Success()
+            : new ConflictError("Profile", "The profile changed while it was saved.");
     }
 
     public async Task UpsertAsync(UserProfile profile, CancellationToken ct = default)
@@ -205,6 +229,7 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
         string? DeletedBy,
         string? Email,
         int EmailVersion,
+        int NameVersion,
         long RowVersion)
     {
         public UserProfile ToEntity()
@@ -212,7 +237,7 @@ public sealed class ProfileRepository(ISqlUnitOfWork uow) : IProfileRepository
             var profile = UserProfile.Rehydrate(
                 Id, FirstName, LastName, AvatarUrl, Bio, CreatedAt, UpdatedAt, LockoutEnd,
                 LockedBy, LockReason, CreatedBy, UpdatedBy, DeletedAt, DeletedBy,
-                Email, EmailVersion);
+                Email, EmailVersion, NameVersion);
             profile.SetRowVersion(RowVersion);
             return profile;
         }
