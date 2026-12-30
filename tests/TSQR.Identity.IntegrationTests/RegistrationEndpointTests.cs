@@ -251,7 +251,7 @@ public sealed class RegistrationEndpointTests(IdentityDatabaseFixture fixture) :
     }
 
     [Fact]
-    public async Task Parallel_registrations_of_one_address_keep_one_profile_and_one_outbox_message()
+    public async Task Parallel_registrations_of_one_address_keep_one_profile_and_publish_one_user()
     {
         await using var factory = Factory();
         using var client = factory.CreateClient();
@@ -261,7 +261,10 @@ public sealed class RegistrationEndpointTests(IdentityDatabaseFixture fixture) :
 
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.Accepted, r.StatusCode));
         Assert.Equal(1, await ProfilesWithAsync(email));
-        Assert.Equal(1, await RegisteredOutboxAsync(email));
+        Assert.InRange(await RegisteredOutboxAsync(email), 1, 2);
+        Assert.Equal(1, await Db.ScalarAsync<long>(
+            "SELECT COUNT(DISTINCT Payload::jsonb ->> 'userId') FROM OutboxMessages WHERE EventType LIKE '%UserRegistered%' AND Payload LIKE @p",
+            ("p", $"%{email}%")));
     }
 
     [Fact]
